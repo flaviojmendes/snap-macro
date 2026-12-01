@@ -141,12 +141,16 @@ class MlKitGeminiNanoBackend : OnDeviceNanoBackend {
             TextPart("$systemPrompt\n\n$userPrompt"),
         ).apply {
             temperature = 0.2f
-            maxOutputTokens = 512
+            maxOutputTokens = MAX_OUTPUT_TOKENS
             candidateCount = 1
         }.build()
 
         val response = model.generateContent(request)
         response.candidates.firstOrNull()?.text.orEmpty()
+    }
+
+    companion object {
+        internal const val MAX_OUTPUT_TOKENS = 256
     }
 }
 
@@ -277,8 +281,8 @@ class OnDeviceNutritionService(
     companion object {
         private val COMPACT_NANO_SYSTEM_PROMPT = """
             You are a nutritionist estimating calories and macros from a food photo and optional spoken note.
-            Trust spoken quantities/brands, estimate portions from the photo, and respond ONLY with a single raw JSON object (no markdown, no explanation outside JSON) with keys:
-            meal_name (string), meal_slot ("Breakfast"|"Lunch"|"Dinner"|"Snacks"), calories (integer), protein_g (number), carbs_g (number), fat_g (number), notes (short string).
+            Trust spoken quantities/brands, estimate portions from the photo, and respond ONLY with a single raw JSON object (no markdown, no extra text) with keys:
+            meal_name (short string), meal_slot ("Breakfast"|"Lunch"|"Dinner"|"Snacks"), calories (integer), protein_g (number), carbs_g (number), fat_g (number), notes (very brief, under 12 words).
         """.trimIndent()
     }
 }

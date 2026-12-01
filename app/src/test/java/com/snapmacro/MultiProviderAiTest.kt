@@ -5,6 +5,7 @@ import com.snapmacro.data.remote.AiApiException
 import com.snapmacro.data.remote.AiNutritionRouter
 import com.snapmacro.data.remote.AnthropicNutritionService
 import com.snapmacro.data.remote.GeminiNutritionService
+import com.snapmacro.data.remote.MlKitGeminiNanoBackend
 import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.data.remote.OnDeviceDownloadState
 import com.snapmacro.data.remote.OnDeviceNanoBackend
@@ -289,6 +290,7 @@ class MultiProviderAiTest {
 
         val settings = AppSettingsState(aiProvider = AiProvider.ON_DEVICE_NANO)
         assertTrue(settings.hasActiveAiKey)
+        assertTrue(MlKitGeminiNanoBackend.MAX_OUTPUT_TOKENS in 1..256)
 
         val result = router.analyzeMeal(
             settings = settings,

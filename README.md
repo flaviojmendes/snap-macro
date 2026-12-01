@@ -4,7 +4,7 @@
 
 ## Download & Install (Android 8.0+)
 
-1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.2.0.apk`**.
+1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.2.1.apk`**.
 2. Tap the downloaded APK on your Android phone (allow *"Install unknown apps"* for your browser/files app if prompted).
 3. Follow the built-in 4-step **Setup Guide** inside BiteLog:
    - **Pick an AI provider** — supports **On-Device Gemini Nano** *(Pixel 8+ / AICore phones, \$0, no API key needed!)*, **Google Gemini** *(free tier via Google AI Studio)*, **OpenAI**, **Anthropic Claude**, and **OpenRouter / Custom OpenAI-compatible APIs**.
