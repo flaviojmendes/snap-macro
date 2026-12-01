@@ -10,14 +10,14 @@ plugins {
 
 android {
     namespace = "com.snapmacro"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.snapmacro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -111,6 +111,7 @@ dependencies {
 
     implementation(libs.androidx.security.crypto)
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.androidx.health.connect)
 
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)

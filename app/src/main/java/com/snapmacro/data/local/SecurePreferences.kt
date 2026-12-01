@@ -25,6 +25,13 @@ data class AppSettingsState(
     val mfpSessionExpired: Boolean = false,
     val mfpLastCheckedAtMs: Long? = null,
     val mfpLastStatusMessage: String? = null,
+    val manualDailyBurnKcal: Int = DEFAULT_MANUAL_DAILY_BURN_KCAL,
+    val useHealthConnectBurn: Boolean = true,
+    val cachedHcDateIso: String = "",
+    val cachedHcBurnedKcal: Int = 0,
+    val cachedHcActiveKcal: Int = 0,
+    val cachedHcNutritionKcal: Int = 0,
+    val cachedHcUpdatedAtMs: Long? = null,
 ) {
     val activeApiKey: String
         get() = apiKeyFor(aiProvider)
@@ -64,6 +71,7 @@ data class AppSettingsState(
     companion object {
         const val DEFAULT_OPENAI_MODEL = "gpt-6.1-terra"
         const val DEFAULT_SPEECH_LOCALE = "pt-BR"
+        const val DEFAULT_MANUAL_DAILY_BURN_KCAL = 2200
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         val MODEL_PRESETS = AiProvider.OPENAI.modelPresets
@@ -88,6 +96,14 @@ interface SettingsStore {
     fun markMfpSessionValid(message: String? = null)
     fun markMfpSessionExpired(reason: String? = null)
     fun clearMfpSession()
+    fun setManualDailyBurnKcal(kcal: Int)
+    fun setUseHealthConnectBurn(enabled: Boolean)
+    fun saveHealthConnectSnapshot(
+        dateIso: String,
+        totalBurnedKcal: Int,
+        activeBurnedKcal: Int,
+        nutritionKcal: Int,
+    )
 }
 
 class SecurePreferences(context: Context) : SettingsStore {
@@ -190,6 +206,33 @@ class SecurePreferences(context: Context) : SettingsStore {
         refresh()
     }
 
+    override fun setManualDailyBurnKcal(kcal: Int) {
+        val clamped = kcal.coerceIn(500, 10_000)
+        prefs.edit().putInt(KEY_MANUAL_DAILY_BURN, clamped).apply()
+        refresh()
+    }
+
+    override fun setUseHealthConnectBurn(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_HC_BURN, enabled).apply()
+        refresh()
+    }
+
+    override fun saveHealthConnectSnapshot(
+        dateIso: String,
+        totalBurnedKcal: Int,
+        activeBurnedKcal: Int,
+        nutritionKcal: Int,
+    ) {
+        prefs.edit().apply {
+            putString(KEY_HC_DATE_ISO, dateIso)
+            putInt(KEY_HC_BURNED_KCAL, totalBurnedKcal.coerceAtLeast(0))
+            putInt(KEY_HC_ACTIVE_KCAL, activeBurnedKcal.coerceAtLeast(0))
+            putInt(KEY_HC_NUTRITION_KCAL, nutritionKcal.coerceAtLeast(0))
+            putLong(KEY_HC_UPDATED_AT, System.currentTimeMillis())
+        }.apply()
+        refresh()
+    }
+
     private fun refresh() {
         val state = readState()
         _settingsFlow.value = state
@@ -250,6 +293,17 @@ class SecurePreferences(context: Context) : SettingsStore {
             mfpSessionExpired = prefs.getBoolean(KEY_MFP_SESSION_EXPIRED, false),
             mfpLastCheckedAtMs = checkedAt,
             mfpLastStatusMessage = prefs.getString(KEY_MFP_LAST_STATUS_MSG, null),
+            manualDailyBurnKcal = prefs.getInt(KEY_MANUAL_DAILY_BURN, AppSettingsState.DEFAULT_MANUAL_DAILY_BURN_KCAL),
+            useHealthConnectBurn = prefs.getBoolean(KEY_USE_HC_BURN, true),
+            cachedHcDateIso = prefs.getString(KEY_HC_DATE_ISO, "").orEmpty(),
+            cachedHcBurnedKcal = prefs.getInt(KEY_HC_BURNED_KCAL, 0),
+            cachedHcActiveKcal = prefs.getInt(KEY_HC_ACTIVE_KCAL, 0),
+            cachedHcNutritionKcal = prefs.getInt(KEY_HC_NUTRITION_KCAL, 0),
+            cachedHcUpdatedAtMs = if (prefs.contains(KEY_HC_UPDATED_AT)) {
+                prefs.getLong(KEY_HC_UPDATED_AT, 0L).takeIf { it > 0L }
+            } else {
+                null
+            },
         )
     }
 
@@ -292,6 +346,13 @@ class SecurePreferences(context: Context) : SettingsStore {
         private const val KEY_MFP_SESSION_EXPIRED = "mfp_session_expired"
         private const val KEY_MFP_LAST_CHECKED_AT = "mfp_last_checked_at"
         private const val KEY_MFP_LAST_STATUS_MSG = "mfp_last_status_msg"
+        private const val KEY_MANUAL_DAILY_BURN = "manual_daily_burn_kcal"
+        private const val KEY_USE_HC_BURN = "use_health_connect_burn"
+        private const val KEY_HC_DATE_ISO = "hc_date_iso"
+        private const val KEY_HC_BURNED_KCAL = "hc_burned_kcal"
+        private const val KEY_HC_ACTIVE_KCAL = "hc_active_kcal"
+        private const val KEY_HC_NUTRITION_KCAL = "hc_nutrition_kcal"
+        private const val KEY_HC_UPDATED_AT = "hc_updated_at"
 
         private fun createEncryptedPrefs(context: Context): SharedPreferences {
             val masterKey = MasterKey.Builder(context)

@@ -1,6 +1,7 @@
 package com.snapmacro
 
 import android.app.Application
+import com.snapmacro.data.health.HealthConnectRepository
 import com.snapmacro.data.local.SecurePreferences
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.local.SnapMacroDatabase
@@ -51,6 +52,9 @@ class SnapMacroApp : Application() {
     lateinit var appUpdateManager: AppUpdateManager
         private set
 
+    lateinit var healthConnectRepository: HealthConnectRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         settingsStore = SecurePreferences(this)
@@ -81,6 +85,10 @@ class SnapMacroApp : Application() {
             httpClient = okHttpClient,
             updatesDir = File(cacheDir, "updates"),
             currentVersionName = BuildConfig.VERSION_NAME,
+        )
+        healthConnectRepository = HealthConnectRepository(
+            appContext = this,
+            settingsStore = settingsStore,
         )
     }
 }

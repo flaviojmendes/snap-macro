@@ -2,6 +2,7 @@ package com.snapmacro.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -62,11 +64,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snapmacro.BuildConfig
+import com.snapmacro.data.health.HealthConnectAvailability
 import com.snapmacro.data.remote.AppUpdateState
 import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.domain.model.AiProvider
@@ -102,6 +107,15 @@ fun SettingsScreen(
     }
     var customBaseUrlDraft by remember(state.settings.customBaseUrl) {
         mutableStateOf(state.settings.customBaseUrl)
+    }
+    var manualBurnDraft by remember(state.settings.manualDailyBurnKcal) {
+        mutableStateOf(state.settings.manualDailyBurnKcal.toString())
+    }
+
+    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) {
+        viewModel.refreshHealthConnectStatus()
     }
 
     LaunchedEffect(state.savedNotice) {
@@ -569,6 +583,133 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Calorie Balance & Health Connect Section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val hcStatus = state.healthConnectStatus
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Calorie Balance & Health Connect",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val (hcLabel, hcColor) = when {
+                            hcStatus?.hasCaloriePermissions == true -> "Connected" to Color(0xFF10B981)
+                            hcStatus?.availability == HealthConnectAvailability.AVAILABLE -> "Not Connected" to Color(0xFFF59E0B)
+                            hcStatus?.availability == HealthConnectAvailability.UPDATE_REQUIRED -> "Update HC" to Color(0xFFF59E0B)
+                            else -> "Unavailable" to MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Text(
+                            text = hcLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = hcColor,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    Text(
+                        text = "Powers the BiteLog Calorie Balance widget (calories spent vs. consumed and estimated kg lost today at 7,700 kcal/kg).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    if (hcStatus?.hasCaloriePermissions == true && hcStatus.todayBurnedKcal > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Today from Health Connect: ${hcStatus.todayBurnedKcal} kcal burned",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+
+                    if (hcStatus?.availability == HealthConnectAvailability.AVAILABLE) {
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    healthConnectPermissionLauncher.launch(viewModel.healthConnectPermissions())
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (hcStatus.hasCaloriePermissions) {
+                                    "Manage Health Connect Permissions"
+                                } else {
+                                    "Connect Health Connect (Auto Burn)"
+                                }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Use Health Connect live burn",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "Falls back to your manual daily estimate when unavailable",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.settings.useHealthConnectBurn,
+                            onCheckedChange = viewModel::setUseHealthConnectBurn,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = manualBurnDraft,
+                            onValueChange = { manualBurnDraft = it },
+                            label = { Text("Fallback Daily Burn (kcal)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.setManualDailyBurnKcal(manualBurnDraft) },
+                        ) {
+                            Text("Save")
+                        }
+                    }
+
+                    Text(
+                        text = "Widget tip: Long-press home screen → Widgets → BiteLog Calorie Balance.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 

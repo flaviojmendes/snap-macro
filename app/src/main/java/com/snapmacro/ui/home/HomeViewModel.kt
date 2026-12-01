@@ -3,6 +3,7 @@ package com.snapmacro.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.snapmacro.data.health.HealthConnectRepository
 import com.snapmacro.data.local.MealLogEntity
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AppUpdateInfo
@@ -11,6 +12,8 @@ import com.snapmacro.data.remote.AppUpdateState
 import com.snapmacro.data.repository.LogMealOutcome
 import com.snapmacro.data.repository.MealRepository
 import com.snapmacro.domain.model.AiProvider
+import com.snapmacro.domain.model.BurnSource
+import com.snapmacro.domain.model.CalorieBalanceSummary
 import com.snapmacro.domain.model.MealSlot
 import com.snapmacro.domain.model.MfpConnectionState
 import com.snapmacro.domain.model.MfpSessionStatus
@@ -22,6 +25,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 data class DailyMacroTotals(
     val calories: Int = 0,
@@ -34,6 +41,11 @@ data class HomeUiState(
     val todayMeals: List<MealLogEntity> = emptyList(),
     val pendingMeals: List<MealLogEntity> = emptyList(),
     val dailyTotals: DailyMacroTotals = DailyMacroTotals(),
+    val calorieBalance: CalorieBalanceSummary = CalorieBalanceSummary(
+        caloriesSpent = 2200,
+        caloriesConsumed = 0,
+        burnSource = BurnSource.MANUAL_ESTIMATE,
+    ),
     val sessionStatus: MfpSessionStatus = MfpSessionStatus(MfpConnectionState.NOT_CONNECTED),
     val hasAiKey: Boolean = false,
     val activeProvider: AiProvider = AiProvider.GEMINI,
@@ -48,6 +60,7 @@ class HomeViewModel(
     private val mealRepository: MealRepository,
     private val settingsStore: SettingsStore,
     private val appUpdateManager: AppUpdateManager,
+    private val healthConnectRepository: HealthConnectRepository,
 ) : ViewModel() {
 
     private val _transientState = MutableStateFlow(TransientHomeState())
@@ -67,10 +80,32 @@ class HomeViewModel(
             carbsG = todayMeals.sumOf { it.carbsG },
             fatG = todayMeals.sumOf { it.fatG },
         )
+        val todayIso = LocalDate.now().toString()
+        val sameDay = settings.cachedHcDateIso == todayIso
+        val hcTotalBurn = if (sameDay) settings.cachedHcBurnedKcal else 0
+        val hcActiveBurn = if (sameDay) settings.cachedHcActiveKcal else 0
+        val hcNutrition = if (sameDay) settings.cachedHcNutritionKcal else 0
+        val consumed = if (settings.useHealthConnectBurn) max(totals.calories, hcNutrition) else totals.calories
+        val manualBurn = settings.manualDailyBurnKcal.coerceAtLeast(500)
+        val (spent, source) = when {
+            settings.useHealthConnectBurn && hcTotalBurn > 0 -> hcTotalBurn to BurnSource.HEALTH_CONNECT
+            settings.useHealthConnectBurn && hcActiveBurn > 0 -> {
+                val frac = (LocalTime.now().toSecondOfDay().toDouble() / 86_400.0).coerceIn(0.05, 1.0)
+                ((manualBurn * 0.72 * frac).roundToInt() + hcActiveBurn) to BurnSource.HEALTH_CONNECT
+            }
+            else -> manualBurn to BurnSource.MANUAL_ESTIMATE
+        }
+        val balance = CalorieBalanceSummary(
+            caloriesSpent = spent,
+            caloriesConsumed = consumed,
+            burnSource = source,
+            updatedAtEpochMs = if (sameDay) settings.cachedHcUpdatedAtMs else null,
+        )
         HomeUiState(
             todayMeals = todayMeals,
             pendingMeals = pendingMeals,
             dailyTotals = totals,
+            calorieBalance = balance,
             sessionStatus = sessionStatus,
             hasAiKey = settings.hasActiveAiKey,
             activeProvider = settings.aiProvider,
@@ -160,6 +195,13 @@ class HomeViewModel(
         }
     }
 
+    fun refreshCalorieBalance() {
+        viewModelScope.launch {
+            healthConnectRepository.syncTodayFromHealthConnect()
+            healthConnectRepository.refreshBalanceWidget()
+        }
+    }
+
     fun downloadUpdate(info: AppUpdateInfo) {
         viewModelScope.launch {
             appUpdateManager.downloadUpdate(info)
@@ -185,10 +227,11 @@ class HomeViewModel(
         private val mealRepository: MealRepository,
         private val settingsStore: SettingsStore,
         private val appUpdateManager: AppUpdateManager,
+        private val healthConnectRepository: HealthConnectRepository,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(mealRepository, settingsStore, appUpdateManager) as T
+            return HomeViewModel(mealRepository, settingsStore, appUpdateManager, healthConnectRepository) as T
         }
     }
 }

@@ -83,7 +83,12 @@ fun SnapMacroNavHost(
 
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(
-                factory = HomeViewModel.Factory(app.mealRepository, app.settingsStore, app.appUpdateManager)
+                factory = HomeViewModel.Factory(
+                    mealRepository = app.mealRepository,
+                    settingsStore = app.settingsStore,
+                    appUpdateManager = app.appUpdateManager,
+                    healthConnectRepository = app.healthConnectRepository,
+                )
             )
             HomeScreen(
                 viewModel = vm,
@@ -145,6 +150,7 @@ fun SnapMacroNavHost(
                     mealRepository = app.mealRepository,
                     aiRouter = app.aiNutritionRouter,
                     appUpdateManager = app.appUpdateManager,
+                    healthConnectRepository = app.healthConnectRepository,
                 )
             )
             SettingsScreen(

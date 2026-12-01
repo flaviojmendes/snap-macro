@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snapmacro.data.local.MealLogEntity
 import com.snapmacro.data.local.SyncStatus
 import com.snapmacro.domain.model.AiProvider
+import com.snapmacro.domain.model.CalorieBalanceSummary
 import com.snapmacro.domain.model.MealSlot
 import com.snapmacro.domain.model.MfpConnectionState
 import com.snapmacro.domain.model.MfpSessionStatus
@@ -94,6 +95,7 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         viewModel.checkForUpdateOnLaunch()
+        viewModel.refreshCalorieBalance()
     }
 
     Scaffold(
@@ -151,6 +153,13 @@ fun HomeScreen(
                     activeProvider = state.activeProvider,
                     activeModel = state.activeModel,
                     onClickAiBadge = onNavigateToSettings,
+                )
+            }
+
+            item {
+                CalorieBalanceCard(
+                    balance = state.calorieBalance,
+                    onClickConfigure = onNavigateToSettings,
                 )
             }
 
@@ -472,6 +481,100 @@ private fun MacroStatTile(
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
             )
+        }
+    }
+}
+
+@Composable
+private fun CalorieBalanceCard(
+    balance: CalorieBalanceSummary,
+    onClickConfigure: () -> Unit,
+) {
+    val accentColor = when {
+        balance.isDeficit -> EmeraldSecondary
+        balance.isSurplus -> Color(0xFFF59E0B)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClickConfigure),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Today's Weight Delta",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = balance.burnSource.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column {
+                    Text(
+                        text = balance.formattedKgDelta(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accentColor,
+                    )
+                    Text(
+                        text = "${balance.statusHeadline()} • ${balance.weeklyPaceLabel()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = balance.formattedNetKcal(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Spent: ${balance.caloriesSpent} kcal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFEA580C),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Consumed: ${balance.caloriesConsumed} kcal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ProteinColor,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

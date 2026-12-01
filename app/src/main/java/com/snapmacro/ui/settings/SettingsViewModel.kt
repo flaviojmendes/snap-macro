@@ -3,6 +3,8 @@ package com.snapmacro.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.snapmacro.data.health.HealthConnectRepository
+import com.snapmacro.data.health.HealthConnectStatus
 import com.snapmacro.data.local.AppSettingsState
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AiNutritionRouter
@@ -30,6 +32,7 @@ data class SettingsUiState(
     val aiTestSuccess: Boolean? = null,
     val onDeviceStatus: OnDeviceDownloadState? = null,
     val isCheckingOnDevice: Boolean = false,
+    val healthConnectStatus: HealthConnectStatus? = null,
     val isTestingConnection: Boolean = false,
     val testConnectionMessage: String? = null,
     val testConnectionSuccess: Boolean? = null,
@@ -41,6 +44,7 @@ class SettingsViewModel(
     private val mealRepository: MealRepository,
     private val aiRouter: AiNutritionRouter,
     private val appUpdateManager: AppUpdateManager,
+    private val healthConnectRepository: HealthConnectRepository,
 ) : ViewModel() {
 
     private val _transient = MutableStateFlow(TransientSettingsState())
@@ -49,6 +53,7 @@ class SettingsViewModel(
 
     init {
         refreshOnDeviceAvailability()
+        refreshHealthConnectStatus()
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -64,6 +69,7 @@ class SettingsViewModel(
             aiTestSuccess = transient.aiTestSuccess,
             onDeviceStatus = transient.onDeviceStatus,
             isCheckingOnDevice = transient.isCheckingOnDevice,
+            healthConnectStatus = transient.healthConnectStatus,
             isTestingConnection = transient.isTestingConnection,
             testConnectionMessage = transient.testConnectionMessage,
             testConnectionSuccess = transient.testConnectionSuccess,
@@ -234,6 +240,39 @@ class SettingsViewModel(
         }
     }
 
+    fun healthConnectPermissions(): Set<String> = healthConnectRepository.permissionsToRequest()
+
+    fun refreshHealthConnectStatus() {
+        viewModelScope.launch {
+            val status = healthConnectRepository.getStatus()
+            _transient.update { it.copy(healthConnectStatus = status) }
+            healthConnectRepository.refreshBalanceWidget()
+        }
+    }
+
+    fun setManualDailyBurnKcal(raw: String) {
+        val parsed = raw.trim().toIntOrNull()
+        if (parsed == null || parsed !in 500..10_000) {
+            _transient.update { it.copy(savedNotice = "Enter a daily burn between 500 and 10,000 kcal.") }
+            return
+        }
+        settingsStore.setManualDailyBurnKcal(parsed)
+        _transient.update { it.copy(savedNotice = "Daily burn estimate set to $parsed kcal.") }
+        viewModelScope.launch {
+            healthConnectRepository.refreshBalanceWidget()
+        }
+    }
+
+    fun setUseHealthConnectBurn(enabled: Boolean) {
+        settingsStore.setUseHealthConnectBurn(enabled)
+        viewModelScope.launch {
+            if (enabled) {
+                healthConnectRepository.syncTodayFromHealthConnect()
+            }
+            healthConnectRepository.refreshBalanceWidget()
+        }
+    }
+
     fun checkForUpdates() {
         viewModelScope.launch {
             appUpdateManager.checkForUpdate(force = true)
@@ -260,6 +299,7 @@ class SettingsViewModel(
         val aiTestSuccess: Boolean? = null,
         val onDeviceStatus: OnDeviceDownloadState? = null,
         val isCheckingOnDevice: Boolean = false,
+        val healthConnectStatus: HealthConnectStatus? = null,
         val isTestingConnection: Boolean = false,
         val testConnectionMessage: String? = null,
         val testConnectionSuccess: Boolean? = null,
@@ -271,10 +311,17 @@ class SettingsViewModel(
         private val mealRepository: MealRepository,
         private val aiRouter: AiNutritionRouter,
         private val appUpdateManager: AppUpdateManager,
+        private val healthConnectRepository: HealthConnectRepository,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(settingsStore, mealRepository, aiRouter, appUpdateManager) as T
+            return SettingsViewModel(
+                settingsStore = settingsStore,
+                mealRepository = mealRepository,
+                aiRouter = aiRouter,
+                appUpdateManager = appUpdateManager,
+                healthConnectRepository = healthConnectRepository,
+            ) as T
         }
     }
 }

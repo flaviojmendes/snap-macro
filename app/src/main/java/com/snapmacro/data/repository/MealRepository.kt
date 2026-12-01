@@ -11,6 +11,7 @@ import com.snapmacro.data.remote.MfpRepository
 import com.snapmacro.data.remote.MfpSessionExpiredException
 import com.snapmacro.domain.model.MealSlot
 import com.snapmacro.domain.model.NutritionAnalysis
+import com.snapmacro.widget.CalorieBalanceWidget
 import com.snapmacro.widget.SnapMacroWidget
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -199,6 +200,9 @@ class MealRepository(
     private suspend fun refreshWidgetSafely() {
         runCatching {
             SnapMacroWidget().updateAll(appContext)
+        }
+        runCatching {
+            CalorieBalanceWidget().updateAll(appContext)
         }
     }
 }

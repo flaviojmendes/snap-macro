@@ -4,13 +4,13 @@
 
 ## Download & Install (Android 8.0+)
 
-1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.2.1.apk`**.
+1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.3.0.apk`**.
 2. Tap the downloaded APK on your Android phone (allow *"Install unknown apps"* for your browser/files app if prompted).
 3. Follow the built-in 4-step **Setup Guide** inside BiteLog:
    - **Pick an AI provider** — supports **On-Device Gemini Nano** *(Pixel 8+ / AICore phones, \$0, no API key needed!)*, **Google Gemini** *(free tier via Google AI Studio)*, **OpenAI**, **Anthropic Claude**, and **OpenRouter / Custom OpenAI-compatible APIs**.
    - **Connect MyFitnessPal** — sign in once via the in-app browser (supports email/password and Google Sign-In).
    - **Grant Camera & Microphone** permissions and choose your voice language (`pt-BR` / `en-US`).
-4. *(Optional)* Long-press your home screen → **Widgets → BiteLog Quick Log** for 1-tap meal capture.
+4. *(Optional)* Long-press your home screen → **Widgets** to add **BiteLog Quick Log** (1-tap camera capture) and **BiteLog Calorie Balance** (calories spent vs. consumed and estimated kg lost/gained today, powered by Android Health Connect or your daily burn target).
 
 ## Features
 
