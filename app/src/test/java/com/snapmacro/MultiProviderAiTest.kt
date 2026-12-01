@@ -5,9 +5,15 @@ import com.snapmacro.data.remote.AiApiException
 import com.snapmacro.data.remote.AiNutritionRouter
 import com.snapmacro.data.remote.AnthropicNutritionService
 import com.snapmacro.data.remote.GeminiNutritionService
+import com.snapmacro.data.remote.OnDeviceAvailability
+import com.snapmacro.data.remote.OnDeviceDownloadState
+import com.snapmacro.data.remote.OnDeviceNanoBackend
+import com.snapmacro.data.remote.OnDeviceNutritionService
 import com.snapmacro.data.remote.OpenAiNutritionService
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MealSlot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -245,5 +251,71 @@ class MultiProviderAiTest {
         val meal = router.analyzeMeal(customSettings, byteArrayOf(1, 2), "one apple")
         assertEquals("Apple", meal.mealName)
         assertEquals("/custom/v1/chat/completions", server.takeRequest().path)
+    }
+
+    @Test
+    fun `onDeviceNutritionService extracts json from prose and downloads when downloadable`() = runTest {
+        var downloadCalled = false
+        val fakeBackend = object : OnDeviceNanoBackend {
+            override suspend fun checkStatus(): OnDeviceAvailability = OnDeviceAvailability.DOWNLOADABLE
+
+            override fun download(): Flow<OnDeviceDownloadState> {
+                downloadCalled = true
+                return flowOf(
+                    OnDeviceDownloadState(OnDeviceAvailability.DOWNLOADING, 0.5f, "Downloading 50%"),
+                    OnDeviceDownloadState(OnDeviceAvailability.AVAILABLE, 1f, "Ready"),
+                )
+            }
+
+            override suspend fun generateMealJson(
+                jpegBytes: ByteArray,
+                systemPrompt: String,
+                userPrompt: String,
+            ): String = """
+                Sure! Here is the estimated meal:
+                ```json
+                {"meal_name":"Pão com Ovo","meal_slot":"Breakfast","calories":290,"protein_g":14.0,"carbs_g":28.0,"fat_g":13.0,"notes":"1 bread roll with 1 fried egg"}
+                ```
+            """.trimIndent()
+        }
+
+        val service = OnDeviceNutritionService(backend = fakeBackend, json = json)
+        val router = AiNutritionRouter(
+            openAiService = OpenAiNutritionService(httpClient = httpClient, json = json),
+            geminiService = GeminiNutritionService(httpClient = httpClient, json = json),
+            anthropicService = AnthropicNutritionService(httpClient = httpClient, json = json),
+            onDeviceService = service,
+        )
+
+        val settings = AppSettingsState(aiProvider = AiProvider.ON_DEVICE_NANO)
+        assertTrue(settings.hasActiveAiKey)
+
+        val result = router.analyzeMeal(
+            settings = settings,
+            jpegBytes = byteArrayOf(1, 2, 3),
+            voiceTranscript = "pão com ovo",
+            preferredMealSlot = MealSlot.SNACKS,
+        )
+
+        assertTrue(downloadCalled)
+        assertEquals("Pão com Ovo", result.mealName)
+        assertEquals("Snacks", result.mealSlot)
+        assertEquals(290, result.calories)
+    }
+
+    @Test(expected = AiApiException::class)
+    fun `onDeviceNutritionService throws AiApiException when device is unavailable`() = runTest {
+        val unavailableBackend = object : OnDeviceNanoBackend {
+            override suspend fun checkStatus(): OnDeviceAvailability = OnDeviceAvailability.UNAVAILABLE
+            override fun download(): Flow<OnDeviceDownloadState> = flowOf()
+            override suspend fun generateMealJson(
+                jpegBytes: ByteArray,
+                systemPrompt: String,
+                userPrompt: String,
+            ): String = ""
+        }
+
+        val service = OnDeviceNutritionService(backend = unavailableBackend, json = json)
+        service.analyzeMeal(byteArrayOf(1, 2, 3), "banana")
     }
 }

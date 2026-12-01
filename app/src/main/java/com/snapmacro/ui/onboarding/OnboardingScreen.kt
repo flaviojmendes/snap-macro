@@ -76,8 +76,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.snapmacro.data.remote.OnDeviceAvailability
+import com.snapmacro.data.remote.OnDeviceDownloadState
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpConnectionState
+import com.snapmacro.ui.components.OnDeviceNanoStatusPanel
 import com.snapmacro.ui.theme.EmeraldSecondary
 import com.snapmacro.ui.theme.TealPrimary
 
@@ -213,7 +216,11 @@ fun OnboardingScreen(
                                 shape = RoundedCornerShape(16.dp),
                             ) {
                                 Text(
-                                    text = if (apiKeyDraft.isBlank()) "Continue Without Key" else "Save & Continue",
+                                    text = when {
+                                        !activeProvider.requiresApiKey -> "Continue with On-Device AI"
+                                        apiKeyDraft.isBlank() -> "Continue Without Key"
+                                        else -> "Save & Continue"
+                                    },
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -297,6 +304,8 @@ fun OnboardingScreen(
                         isTestingAi = state.isTestingAi,
                         aiTestSuccess = state.aiTestSuccess,
                         aiTestMessage = state.aiTestMessage,
+                        onDeviceStatus = state.onDeviceStatus,
+                        isCheckingOnDevice = state.isCheckingOnDevice,
                         onSelectProvider = { provider ->
                             viewModel.saveAiDraft(activeProvider, apiKeyDraft, modelDraft, baseUrlDraft)
                             viewModel.selectProvider(provider)
@@ -315,6 +324,8 @@ fun OnboardingScreen(
                         onVerifyKey = {
                             viewModel.verifyAiKey(activeProvider, apiKeyDraft, modelDraft, baseUrlDraft)
                         },
+                        onDownloadOnDevice = viewModel::downloadOnDeviceModel,
+                        onRefreshOnDevice = viewModel::refreshOnDeviceAvailability,
                     )
                     2 -> MfpConnectStep(
                         sessionState = state.sessionStatus.state,
@@ -390,7 +401,7 @@ private fun WelcomeStep() {
     FeatureHighlightRow(
         icon = Icons.Rounded.AutoAwesome,
         title = "Choose Any AI Provider",
-        description = "Use Google Gemini (free tier available), OpenAI, Anthropic Claude, or OpenRouter / custom APIs.",
+        description = "Use On-Device Gemini Nano (Pixel phones, \$0), Google Gemini (free tier), OpenAI, Claude, or OpenRouter.",
     )
     FeatureHighlightRow(
         icon = Icons.Rounded.Lock,
@@ -455,12 +466,16 @@ private fun AiProviderSetupStep(
     isTestingAi: Boolean,
     aiTestSuccess: Boolean?,
     aiTestMessage: String?,
+    onDeviceStatus: OnDeviceDownloadState?,
+    isCheckingOnDevice: Boolean,
     onSelectProvider: (AiProvider) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onOpenKeyHelp: (String) -> Unit,
     onVerifyKey: () -> Unit,
+    onDownloadOnDevice: () -> Unit,
+    onRefreshOnDevice: () -> Unit,
 ) {
     var showKey by remember { mutableStateOf(false) }
 
@@ -470,7 +485,7 @@ private fun AiProviderSetupStep(
         fontWeight = FontWeight.Bold,
     )
     Text(
-        text = "Bring your own API key so there are no subscriptions. Google Gemini has a generous free tier if you're trying BiteLog out.",
+        text = "Pixel phones can run Gemini Nano right on-device with no key. Or bring a free-tier Google Gemini, OpenAI, Claude, or OpenRouter key.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -515,10 +530,24 @@ private fun AiProviderSetupStep(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
-                            provider.badgeText?.let { badge ->
+                            val effectiveBadge = when (provider) {
+                                AiProvider.ON_DEVICE_NANO -> when (onDeviceStatus?.availability) {
+                                    OnDeviceAvailability.AVAILABLE -> "Ready on device"
+                                    OnDeviceAvailability.DOWNLOADABLE -> "Supported"
+                                    OnDeviceAvailability.DOWNLOADING -> "Downloading"
+                                    OnDeviceAvailability.UNAVAILABLE -> "Unavailable"
+                                    null -> provider.badgeText
+                                }
+                                else -> provider.badgeText
+                            }
+                            effectiveBadge?.let { badge ->
+                                val highlightGreen = provider == AiProvider.GEMINI ||
+                                    (provider == AiProvider.ON_DEVICE_NANO &&
+                                        (onDeviceStatus?.availability == OnDeviceAvailability.AVAILABLE ||
+                                            onDeviceStatus?.availability == OnDeviceAvailability.DOWNLOADABLE))
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (provider == AiProvider.GEMINI) {
+                                    color = if (highlightGreen) {
                                         EmeraldSecondary.copy(alpha = 0.2f)
                                     } else {
                                         MaterialTheme.colorScheme.secondaryContainer
@@ -528,7 +557,7 @@ private fun AiProviderSetupStep(
                                         text = badge,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (provider == AiProvider.GEMINI) {
+                                        color = if (highlightGreen) {
                                             TealPrimary
                                         } else {
                                             MaterialTheme.colorScheme.onSecondaryContainer
@@ -566,6 +595,14 @@ private fun AiProviderSetupStep(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!selectedProvider.requiresApiKey) {
+                OnDeviceNanoStatusPanel(
+                    status = onDeviceStatus,
+                    isChecking = isCheckingOnDevice,
+                    onDownload = onDownloadOnDevice,
+                    onRefresh = onRefreshOnDevice,
+                )
+            } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -687,6 +724,7 @@ private fun AiProviderSetupStep(
                 } else {
                     Text("Verify API Key")
                 }
+            }
             }
         }
     }

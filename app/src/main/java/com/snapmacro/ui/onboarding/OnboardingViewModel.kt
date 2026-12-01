@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.snapmacro.data.local.AppSettingsState
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AiNutritionRouter
+import com.snapmacro.data.remote.OnDeviceAvailability
+import com.snapmacro.data.remote.OnDeviceDownloadState
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpSessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,8 @@ data class OnboardingUiState(
     val isTestingAi: Boolean = false,
     val aiTestMessage: String? = null,
     val aiTestSuccess: Boolean? = null,
+    val onDeviceStatus: OnDeviceDownloadState? = null,
+    val isCheckingOnDevice: Boolean = false,
 ) {
     companion object {
         const val TOTAL_STEPS = 4
@@ -36,6 +40,10 @@ class OnboardingViewModel(
 
     private val _transient = MutableStateFlow(TransientOnboardingState())
 
+    init {
+        refreshOnDeviceAvailability()
+    }
+
     val uiState: StateFlow<OnboardingUiState> = combine(
         settingsStore.settingsFlow,
         settingsStore.sessionStatusFlow,
@@ -48,6 +56,8 @@ class OnboardingViewModel(
             isTestingAi = transient.isTestingAi,
             aiTestMessage = transient.aiTestMessage,
             aiTestSuccess = transient.aiTestSuccess,
+            onDeviceStatus = transient.onDeviceStatus,
+            isCheckingOnDevice = transient.isCheckingOnDevice,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -153,6 +163,31 @@ class OnboardingViewModel(
         settingsStore.setAutoLogWithoutConfirmation(enabled)
     }
 
+    fun refreshOnDeviceAvailability() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isCheckingOnDevice = true) }
+            val status = aiRouter.checkOnDeviceAvailability()
+            _transient.update { it.copy(isCheckingOnDevice = false, onDeviceStatus = status) }
+        }
+    }
+
+    fun downloadOnDeviceModel() {
+        viewModelScope.launch {
+            _transient.update {
+                it.copy(
+                    onDeviceStatus = OnDeviceDownloadState(
+                        availability = OnDeviceAvailability.DOWNLOADING,
+                        progressFraction = null,
+                        message = "Starting Gemini Nano download via Android AICore...",
+                    )
+                )
+            }
+            aiRouter.downloadOnDeviceModel().collect { progress ->
+                _transient.update { it.copy(onDeviceStatus = progress) }
+            }
+        }
+    }
+
     fun completeOnboarding() {
         settingsStore.setOnboardingCompleted(true)
     }
@@ -162,6 +197,8 @@ class OnboardingViewModel(
         val isTestingAi: Boolean = false,
         val aiTestMessage: String? = null,
         val aiTestSuccess: Boolean? = null,
+        val onDeviceStatus: OnDeviceDownloadState? = null,
+        val isCheckingOnDevice: Boolean = false,
     )
 
     class Factory(

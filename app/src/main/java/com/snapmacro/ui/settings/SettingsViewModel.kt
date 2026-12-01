@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.snapmacro.data.local.AppSettingsState
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AiNutritionRouter
+import com.snapmacro.data.remote.OnDeviceAvailability
+import com.snapmacro.data.remote.OnDeviceDownloadState
 import com.snapmacro.data.repository.MealRepository
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpSessionStatus
@@ -23,6 +25,8 @@ data class SettingsUiState(
     val isTestingAi: Boolean = false,
     val aiTestMessage: String? = null,
     val aiTestSuccess: Boolean? = null,
+    val onDeviceStatus: OnDeviceDownloadState? = null,
+    val isCheckingOnDevice: Boolean = false,
     val isTestingConnection: Boolean = false,
     val testConnectionMessage: String? = null,
     val testConnectionSuccess: Boolean? = null,
@@ -37,6 +41,10 @@ class SettingsViewModel(
 
     private val _transient = MutableStateFlow(TransientSettingsState())
 
+    init {
+        refreshOnDeviceAvailability()
+    }
+
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsStore.settingsFlow,
         settingsStore.sessionStatusFlow,
@@ -48,6 +56,8 @@ class SettingsViewModel(
             isTestingAi = transient.isTestingAi,
             aiTestMessage = transient.aiTestMessage,
             aiTestSuccess = transient.aiTestSuccess,
+            onDeviceStatus = transient.onDeviceStatus,
+            isCheckingOnDevice = transient.isCheckingOnDevice,
             isTestingConnection = transient.isTestingConnection,
             testConnectionMessage = transient.testConnectionMessage,
             testConnectionSuccess = transient.testConnectionSuccess,
@@ -193,6 +203,31 @@ class SettingsViewModel(
         }
     }
 
+    fun refreshOnDeviceAvailability() {
+        viewModelScope.launch {
+            _transient.update { it.copy(isCheckingOnDevice = true) }
+            val status = aiRouter.checkOnDeviceAvailability()
+            _transient.update { it.copy(isCheckingOnDevice = false, onDeviceStatus = status) }
+        }
+    }
+
+    fun downloadOnDeviceModel() {
+        viewModelScope.launch {
+            _transient.update {
+                it.copy(
+                    onDeviceStatus = OnDeviceDownloadState(
+                        availability = OnDeviceAvailability.DOWNLOADING,
+                        progressFraction = null,
+                        message = "Starting Gemini Nano download via Android AICore...",
+                    )
+                )
+            }
+            aiRouter.downloadOnDeviceModel().collect { progress ->
+                _transient.update { it.copy(onDeviceStatus = progress) }
+            }
+        }
+    }
+
     fun clearNotices() {
         _transient.update { it.copy(savedNotice = null) }
     }
@@ -201,6 +236,8 @@ class SettingsViewModel(
         val isTestingAi: Boolean = false,
         val aiTestMessage: String? = null,
         val aiTestSuccess: Boolean? = null,
+        val onDeviceStatus: OnDeviceDownloadState? = null,
+        val isCheckingOnDevice: Boolean = false,
         val isTestingConnection: Boolean = false,
         val testConnectionMessage: String? = null,
         val testConnectionSuccess: Boolean? = null,

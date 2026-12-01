@@ -109,6 +109,17 @@ internal object NutritionPromptSpec {
         return trimmed.substring(firstNewline + 1, closingFence).trim()
     }
 
+    fun extractJsonObject(raw: String?): String {
+        val unfenced = stripMarkdownJsonFence(raw)
+        if (unfenced.startsWith("{") && unfenced.endsWith("}")) return unfenced
+        val start = unfenced.indexOf('{')
+        val end = unfenced.lastIndexOf('}')
+        if (start >= 0 && end > start) {
+            return unfenced.substring(start, end + 1).trim()
+        }
+        return unfenced
+    }
+
     fun normalizeAnalysis(
         analysis: NutritionAnalysis,
         preferredMealSlot: MealSlot?,

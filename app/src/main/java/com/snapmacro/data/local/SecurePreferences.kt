@@ -33,7 +33,7 @@ data class AppSettingsState(
         get() = modelFor(aiProvider)
 
     val hasActiveAiKey: Boolean
-        get() = activeApiKey.isNotBlank()
+        get() = !aiProvider.requiresApiKey || activeApiKey.isNotBlank()
 
     // Backwards-compatible accessors
     val openAiApiKey: String
@@ -254,6 +254,7 @@ class SecurePreferences(context: Context) : SettingsStore {
     }
 
     private fun apiKeyPrefKey(provider: AiProvider): String = when (provider) {
+        AiProvider.ON_DEVICE_NANO -> KEY_ON_DEVICE_API_KEY
         AiProvider.OPENAI -> KEY_OPENAI_API_KEY
         AiProvider.GEMINI -> KEY_GEMINI_API_KEY
         AiProvider.ANTHROPIC -> KEY_ANTHROPIC_API_KEY
@@ -261,6 +262,7 @@ class SecurePreferences(context: Context) : SettingsStore {
     }
 
     private fun modelPrefKey(provider: AiProvider): String = when (provider) {
+        AiProvider.ON_DEVICE_NANO -> KEY_ON_DEVICE_MODEL
         AiProvider.OPENAI -> KEY_OPENAI_MODEL
         AiProvider.GEMINI -> KEY_GEMINI_MODEL
         AiProvider.ANTHROPIC -> KEY_ANTHROPIC_MODEL
@@ -270,6 +272,8 @@ class SecurePreferences(context: Context) : SettingsStore {
     companion object {
         private const val PREFS_NAME = "snapmacro_secure_prefs"
         private const val KEY_AI_PROVIDER = "ai_provider"
+        private const val KEY_ON_DEVICE_API_KEY = "on_device_api_key"
+        private const val KEY_ON_DEVICE_MODEL = "on_device_model"
         private const val KEY_OPENAI_API_KEY = "openai_api_key"
         private const val KEY_OPENAI_MODEL = "openai_model"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"

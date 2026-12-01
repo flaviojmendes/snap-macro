@@ -4,10 +4,10 @@
 
 ## Download & Install (Android 8.0+)
 
-1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.0.0.apk`**.
+1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.1.0.apk`**.
 2. Tap the downloaded APK on your Android phone (allow *"Install unknown apps"* for your browser/files app if prompted).
 3. Follow the built-in 4-step **Setup Guide** inside BiteLog:
-   - **Pick an AI provider** — supports **Google Gemini** *(free tier available via Google AI Studio)*, **OpenAI**, **Anthropic Claude**, and **OpenRouter / Custom OpenAI-compatible APIs**.
+   - **Pick an AI provider** — supports **On-Device Gemini Nano** *(Pixel 8+ / AICore phones, \$0, no API key needed!)*, **Google Gemini** *(free tier via Google AI Studio)*, **OpenAI**, **Anthropic Claude**, and **OpenRouter / Custom OpenAI-compatible APIs**.
    - **Connect MyFitnessPal** — sign in once via the in-app browser (supports email/password and Google Sign-In).
    - **Grant Camera & Microphone** permissions and choose your voice language (`pt-BR` / `en-US`).
 4. *(Optional)* Long-press your home screen → **Widgets → BiteLog Quick Log** for 1-tap meal capture.
@@ -15,7 +15,8 @@
 ## Features
 
 - **Express Photo + Voice Capture:** Full-screen CameraX viewfinder with real-time speech transcription (`pt-BR` / `en-US`) and one-tap meal-of-the-day selector (`Auto Meal`, `Breakfast`, `Lunch`, `Dinner`, `Snacks`).
-- **Bring Your Own AI:**
+- **Bring Your Own AI (or Run 100% On-Device):**
+  - **On-Device (Gemini Nano)** via Android AICore (`ML Kit GenAI Prompt API` — works offline on Pixel 8/9/10/11 & compatible AICore phones with zero API key)
   - **Google Gemini** (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-4-neon`)
   - **OpenAI** (`gpt-6.1-terra`, `gpt-6-luna`, `gpt-6.1-sol`)
   - **Anthropic Claude** (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`)

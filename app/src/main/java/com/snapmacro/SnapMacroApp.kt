@@ -8,6 +8,7 @@ import com.snapmacro.data.remote.AiNutritionRouter
 import com.snapmacro.data.remote.AnthropicNutritionService
 import com.snapmacro.data.remote.GeminiNutritionService
 import com.snapmacro.data.remote.MfpRepository
+import com.snapmacro.data.remote.OnDeviceNutritionService
 import com.snapmacro.data.remote.OpenAiNutritionService
 import com.snapmacro.data.repository.MealRepository
 import okhttp3.OkHttpClient
@@ -33,6 +34,9 @@ class SnapMacroApp : Application() {
     lateinit var anthropicService: AnthropicNutritionService
         private set
 
+    lateinit var onDeviceService: OnDeviceNutritionService
+        private set
+
     lateinit var aiNutritionRouter: AiNutritionRouter
         private set
 
@@ -54,10 +58,12 @@ class SnapMacroApp : Application() {
         openAiService = OpenAiNutritionService(httpClient = okHttpClient)
         geminiService = GeminiNutritionService(httpClient = okHttpClient)
         anthropicService = AnthropicNutritionService(httpClient = okHttpClient)
+        onDeviceService = OnDeviceNutritionService()
         aiNutritionRouter = AiNutritionRouter(
             openAiService = openAiService,
             geminiService = geminiService,
             anthropicService = anthropicService,
+            onDeviceService = onDeviceService,
         )
         mfpRepository = MfpRepository(httpClient = okHttpClient)
         mealRepository = MealRepository(

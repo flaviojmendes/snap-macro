@@ -66,8 +66,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snapmacro.BuildConfig
+import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpConnectionState
+import com.snapmacro.ui.components.OnDeviceNanoStatusPanel
 import com.snapmacro.ui.theme.EmeraldSecondary
 import com.snapmacro.ui.theme.TealPrimary
 import java.text.DateFormat
@@ -157,7 +159,11 @@ fun SettingsScreen(
                     ) {
                         AiProvider.entries.forEach { provider ->
                             val selected = activeProvider == provider
-                            val hasKey = state.settings.apiKeyFor(provider).isNotBlank()
+                            val isReady = if (provider.requiresApiKey) {
+                                state.settings.apiKeyFor(provider).isNotBlank()
+                            } else {
+                                state.onDeviceStatus?.availability == OnDeviceAvailability.AVAILABLE
+                            }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (selected) {
@@ -179,7 +185,7 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    if (hasKey) {
+                                    if (isReady) {
                                         Box(
                                             modifier = Modifier
                                                 .size(7.dp)
@@ -204,12 +210,27 @@ fun SettingsScreen(
                                             color = TealPrimary,
                                             fontWeight = FontWeight.SemiBold,
                                         )
+                                    } else if (provider == AiProvider.ON_DEVICE_NANO) {
+                                        Text(
+                                            text = "Local",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TealPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
+                    if (!activeProvider.requiresApiKey) {
+                        OnDeviceNanoStatusPanel(
+                            status = state.onDeviceStatus,
+                            isChecking = state.isCheckingOnDevice,
+                            onDownload = viewModel::downloadOnDeviceModel,
+                            onRefresh = viewModel::refreshOnDeviceAvailability,
+                        )
+                    } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -387,6 +408,7 @@ fun SettingsScreen(
                         ) {
                             Text("Apply")
                         }
+                    }
                     }
                 }
             }
