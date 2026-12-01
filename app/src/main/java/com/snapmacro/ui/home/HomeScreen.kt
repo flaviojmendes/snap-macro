@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,7 @@ import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MealSlot
 import com.snapmacro.domain.model.MfpConnectionState
 import com.snapmacro.domain.model.MfpSessionStatus
+import com.snapmacro.ui.components.AppUpdateBannerCard
 import com.snapmacro.ui.theme.CarbsColor
 import com.snapmacro.ui.theme.EmeraldSecondary
 import com.snapmacro.ui.theme.FatColor
@@ -88,6 +90,11 @@ fun HomeScreen(
     onNavigateToOnboarding: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.checkForUpdateOnLaunch()
+    }
 
     Scaffold(
         topBar = {
@@ -144,6 +151,15 @@ fun HomeScreen(
                     activeProvider = state.activeProvider,
                     activeModel = state.activeModel,
                     onClickAiBadge = onNavigateToSettings,
+                )
+            }
+
+            item {
+                AppUpdateBannerCard(
+                    updateState = updateState,
+                    onDownload = viewModel::downloadUpdate,
+                    onDismiss = viewModel::dismissUpdate,
+                    showDismiss = true,
                 )
             }
 

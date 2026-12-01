@@ -4,7 +4,7 @@
 
 ## Download & Install (Android 8.0+)
 
-1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.1.0.apk`**.
+1. Go to **[Releases](https://github.com/flaviojmendes/snap-macro/releases)** and download the latest **`BiteLog-v1.2.0.apk`**.
 2. Tap the downloaded APK on your Android phone (allow *"Install unknown apps"* for your browser/files app if prompted).
 3. Follow the built-in 4-step **Setup Guide** inside BiteLog:
    - **Pick an AI provider** — supports **On-Device Gemini Nano** *(Pixel 8+ / AICore phones, \$0, no API key needed!)*, **Google Gemini** *(free tier via Google AI Studio)*, **OpenAI**, **Anthropic Claude**, and **OpenRouter / Custom OpenAI-compatible APIs**.
@@ -22,6 +22,7 @@
   - **Anthropic Claude** (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`)
   - **OpenRouter / Custom** (Groq, Together, Ollama, or any OpenAI-compatible vision endpoint)
 - **Direct MyFitnessPal Sync:** Creates a private custom food and logs it straight to your daily diary. Offline or expired sessions automatically queue locally in Room for one-tap retry.
+- **In-App OTA Updates:** Automatically checks GitHub Releases for newer versions, verifies the APK SHA-256 digest, downloads in-app with a progress bar, and installs in-place while preserving your data.
 - **100% Private:** No intermediary server. API keys and MyFitnessPal session cookies stay encrypted on your device with Android Keystore (`EncryptedSharedPreferences`).
 
 ## Build From Source

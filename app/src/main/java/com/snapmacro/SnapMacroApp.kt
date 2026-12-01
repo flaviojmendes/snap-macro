@@ -6,12 +6,14 @@ import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.local.SnapMacroDatabase
 import com.snapmacro.data.remote.AiNutritionRouter
 import com.snapmacro.data.remote.AnthropicNutritionService
+import com.snapmacro.data.remote.AppUpdateManager
 import com.snapmacro.data.remote.GeminiNutritionService
 import com.snapmacro.data.remote.MfpRepository
 import com.snapmacro.data.remote.OnDeviceNutritionService
 import com.snapmacro.data.remote.OpenAiNutritionService
 import com.snapmacro.data.repository.MealRepository
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class SnapMacroApp : Application() {
@@ -46,6 +48,9 @@ class SnapMacroApp : Application() {
     lateinit var mealRepository: MealRepository
         private set
 
+    lateinit var appUpdateManager: AppUpdateManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         settingsStore = SecurePreferences(this)
@@ -71,6 +76,11 @@ class SnapMacroApp : Application() {
             mealLogDao = database.mealLogDao(),
             mfpRepository = mfpRepository,
             settingsStore = settingsStore,
+        )
+        appUpdateManager = AppUpdateManager(
+            httpClient = okHttpClient,
+            updatesDir = File(cacheDir, "updates"),
+            currentVersionName = BuildConfig.VERSION_NAME,
         )
     }
 }

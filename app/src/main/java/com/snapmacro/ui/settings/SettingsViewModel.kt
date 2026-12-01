@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.snapmacro.data.local.AppSettingsState
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AiNutritionRouter
+import com.snapmacro.data.remote.AppUpdateInfo
+import com.snapmacro.data.remote.AppUpdateManager
+import com.snapmacro.data.remote.AppUpdateState
 import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.data.remote.OnDeviceDownloadState
 import com.snapmacro.data.repository.MealRepository
@@ -37,9 +40,12 @@ class SettingsViewModel(
     private val settingsStore: SettingsStore,
     private val mealRepository: MealRepository,
     private val aiRouter: AiNutritionRouter,
+    private val appUpdateManager: AppUpdateManager,
 ) : ViewModel() {
 
     private val _transient = MutableStateFlow(TransientSettingsState())
+
+    val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
 
     init {
         refreshOnDeviceAvailability()
@@ -228,6 +234,22 @@ class SettingsViewModel(
         }
     }
 
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            appUpdateManager.checkForUpdate(force = true)
+        }
+    }
+
+    fun downloadUpdate(info: AppUpdateInfo) {
+        viewModelScope.launch {
+            appUpdateManager.downloadUpdate(info)
+        }
+    }
+
+    fun dismissUpdate() {
+        appUpdateManager.dismissCurrentPrompt()
+    }
+
     fun clearNotices() {
         _transient.update { it.copy(savedNotice = null) }
     }
@@ -248,10 +270,11 @@ class SettingsViewModel(
         private val settingsStore: SettingsStore,
         private val mealRepository: MealRepository,
         private val aiRouter: AiNutritionRouter,
+        private val appUpdateManager: AppUpdateManager,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(settingsStore, mealRepository, aiRouter) as T
+            return SettingsViewModel(settingsStore, mealRepository, aiRouter, appUpdateManager) as T
         }
     }
 }

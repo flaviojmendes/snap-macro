@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.snapmacro.data.local.MealLogEntity
 import com.snapmacro.data.local.SettingsStore
+import com.snapmacro.data.remote.AppUpdateInfo
+import com.snapmacro.data.remote.AppUpdateManager
+import com.snapmacro.data.remote.AppUpdateState
 import com.snapmacro.data.repository.LogMealOutcome
 import com.snapmacro.data.repository.MealRepository
 import com.snapmacro.domain.model.AiProvider
@@ -44,9 +47,12 @@ data class HomeUiState(
 class HomeViewModel(
     private val mealRepository: MealRepository,
     private val settingsStore: SettingsStore,
+    private val appUpdateManager: AppUpdateManager,
 ) : ViewModel() {
 
     private val _transientState = MutableStateFlow(TransientHomeState())
+
+    val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
 
     val uiState: StateFlow<HomeUiState> = combine(
         mealRepository.observeTodayMeals(),
@@ -148,6 +154,22 @@ class HomeViewModel(
         }
     }
 
+    fun checkForUpdateOnLaunch() {
+        viewModelScope.launch {
+            appUpdateManager.checkForUpdate(force = false)
+        }
+    }
+
+    fun downloadUpdate(info: AppUpdateInfo) {
+        viewModelScope.launch {
+            appUpdateManager.downloadUpdate(info)
+        }
+    }
+
+    fun dismissUpdate() {
+        appUpdateManager.dismissCurrentPrompt()
+    }
+
     fun dismissBanner() {
         _transientState.update { it.copy(bannerMessage = null, promptMfpRelogin = false) }
     }
@@ -162,10 +184,11 @@ class HomeViewModel(
     class Factory(
         private val mealRepository: MealRepository,
         private val settingsStore: SettingsStore,
+        private val appUpdateManager: AppUpdateManager,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(mealRepository, settingsStore) as T
+            return HomeViewModel(mealRepository, settingsStore, appUpdateManager) as T
         }
     }
 }

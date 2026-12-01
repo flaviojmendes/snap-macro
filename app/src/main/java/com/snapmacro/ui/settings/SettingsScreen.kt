@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -66,9 +67,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snapmacro.BuildConfig
+import com.snapmacro.data.remote.AppUpdateState
 import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpConnectionState
+import com.snapmacro.ui.components.AppUpdateBannerCard
 import com.snapmacro.ui.components.OnDeviceNanoStatusPanel
 import com.snapmacro.ui.theme.EmeraldSecondary
 import com.snapmacro.ui.theme.TealPrimary
@@ -84,6 +87,7 @@ fun SettingsScreen(
     onNavigateToOnboarding: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -568,7 +572,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Onboarding & Share Section
+            // Onboarding, Updates & Share Section
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -579,10 +583,66 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "Setup & Sharing",
+                        text = "Updates, Setup & Sharing",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
+
+                    AppUpdateBannerCard(
+                        updateState = updateState,
+                        onDownload = viewModel::downloadUpdate,
+                        onDismiss = viewModel::dismissUpdate,
+                        showDismiss = false,
+                    )
+
+                    if (updateState is AppUpdateState.UpToDate) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "You're on the latest version (v${(updateState as AppUpdateState.UpToDate).currentVersion}).",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    } else if (updateState is AppUpdateState.Error && (updateState as AppUpdateState.Error).info == null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = (updateState as AppUpdateState.Error).message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = viewModel::checkForUpdates,
+                        enabled = updateState !is AppUpdateState.Checking && updateState !is AppUpdateState.Downloading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (updateState is AppUpdateState.Checking) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Checking GitHub Releases...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Check for Updates")
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -607,8 +667,9 @@ fun SettingsScreen(
                                     putExtra(
                                         Intent.EXTRA_TEXT,
                                         "Try BiteLog — snap a photo of your meal, speak what's on your plate, " +
-                                            "and log calories & macros straight into MyFitnessPal using Google Gemini " +
-                                            "(free tier), OpenAI, Claude, or OpenRouter. 100% private on your phone!"
+                                            "and log calories & macros straight into MyFitnessPal using On-Device Gemini Nano " +
+                                            "(Pixel phones), Google Gemini (free tier), OpenAI, Claude, or OpenRouter.\n\n" +
+                                            "Download latest APK: https://github.com/flaviojmendes/snap-macro/releases/latest"
                                     )
                                 }
                                 runCatching {
@@ -627,7 +688,7 @@ fun SettingsScreen(
                         }
                     }
                     Text(
-                        text = "BiteLog v${BuildConfig.VERSION_NAME} • 100% on-device • Keys encrypted with Android Keystore",
+                        text = "BiteLog v${BuildConfig.VERSION_NAME} • OTA updates via GitHub Releases • Encrypted on-device",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
