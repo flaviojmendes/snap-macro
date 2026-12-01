@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BiteLog</string>
+    <string name="widget_name">BiteLog Quick Log</string>
+    <string name="widget_description">Quick-capture a meal photo with voice description and view today\'s macros.</string>
+</resources>

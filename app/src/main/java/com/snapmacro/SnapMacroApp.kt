@@ -1,0 +1,70 @@
+package com.snapmacro
+
+import android.app.Application
+import com.snapmacro.data.local.SecurePreferences
+import com.snapmacro.data.local.SettingsStore
+import com.snapmacro.data.local.SnapMacroDatabase
+import com.snapmacro.data.remote.AiNutritionRouter
+import com.snapmacro.data.remote.AnthropicNutritionService
+import com.snapmacro.data.remote.GeminiNutritionService
+import com.snapmacro.data.remote.MfpRepository
+import com.snapmacro.data.remote.OpenAiNutritionService
+import com.snapmacro.data.repository.MealRepository
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class SnapMacroApp : Application() {
+
+    lateinit var settingsStore: SettingsStore
+        private set
+
+    lateinit var database: SnapMacroDatabase
+        private set
+
+    lateinit var okHttpClient: OkHttpClient
+        private set
+
+    lateinit var openAiService: OpenAiNutritionService
+        private set
+
+    lateinit var geminiService: GeminiNutritionService
+        private set
+
+    lateinit var anthropicService: AnthropicNutritionService
+        private set
+
+    lateinit var aiNutritionRouter: AiNutritionRouter
+        private set
+
+    lateinit var mfpRepository: MfpRepository
+        private set
+
+    lateinit var mealRepository: MealRepository
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        settingsStore = SecurePreferences(this)
+        database = SnapMacroDatabase.getInstance(this)
+        okHttpClient = OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+        openAiService = OpenAiNutritionService(httpClient = okHttpClient)
+        geminiService = GeminiNutritionService(httpClient = okHttpClient)
+        anthropicService = AnthropicNutritionService(httpClient = okHttpClient)
+        aiNutritionRouter = AiNutritionRouter(
+            openAiService = openAiService,
+            geminiService = geminiService,
+            anthropicService = anthropicService,
+        )
+        mfpRepository = MfpRepository(httpClient = okHttpClient)
+        mealRepository = MealRepository(
+            appContext = this,
+            mealLogDao = database.mealLogDao(),
+            mfpRepository = mfpRepository,
+            settingsStore = settingsStore,
+        )
+    }
+}

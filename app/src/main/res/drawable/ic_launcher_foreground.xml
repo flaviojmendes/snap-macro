@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer camera viewfinder frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,36 C30,32.7 32.7,30 36,30 L42,30 L45,26 L63,26 L66,30 L72,30 C75.3,30 78,32.7 78,36 L78,70 C78,73.3 75.3,76 72,76 L36,76 C32.7,76 30,73.3 30,70 Z" />
+    <!-- Inner lens / macro ring -->
+    <path
+        android:fillColor="#0F766E"
+        android:pathData="M54,40 A14,14 0 1,0 54,68 A14,14 0 1,0 54,40 Z" />
+    <!-- Macro highlight arc -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,44 A10,10 0 0,1 64,54 L60,54 A6,6 0 0,0 54,48 Z" />
+    <!-- Center spark -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,50 A4,4 0 1,0 54,58 A4,4 0 1,0 54,50 Z" />
+</vector>
