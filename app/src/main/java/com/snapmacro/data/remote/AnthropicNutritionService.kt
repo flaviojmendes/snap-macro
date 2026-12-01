@@ -51,7 +51,7 @@ class AnthropicNutritionService(
     suspend fun analyzeMeal(
         apiKey: String,
         model: String,
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         voiceTranscript: String,
         localDateTimeIso: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         preferredMealSlot: MealSlot? = null,
@@ -60,12 +60,10 @@ class AnthropicNutritionService(
         if (trimmedKey.isBlank()) {
             throw AiApiException(401, "Anthropic API key is not configured. Please add it in Settings.")
         }
-        if (jpegBytes.isEmpty()) {
-            throw IllegalArgumentException("Captured meal image is empty.")
-        }
+        NutritionPromptSpec.requireImageOrTranscript(jpegBytes, voiceTranscript)
 
         val effectiveModel = model.trim().ifBlank { AiProvider.ANTHROPIC.defaultModel }
-        val encodedImage = Base64.getEncoder().encodeToString(jpegBytes)
+        val encodedImage = jpegBytes?.takeIf { it.isNotEmpty() }?.let { Base64.getEncoder().encodeToString(it) }
 
         val parsed = try {
             executeMessagesAttempt(
@@ -187,22 +185,25 @@ class AnthropicNutritionService(
     private fun buildUserContentBlocks(
         voiceTranscript: String,
         localDateTimeIso: String,
-        base64Jpeg: String,
+        base64Jpeg: String?,
         preferredMealSlot: MealSlot?,
     ) = buildJsonArray {
-        add(
-            buildJsonObject {
-                put("type", "image")
-                put(
-                    "source",
-                    buildJsonObject {
-                        put("type", "base64")
-                        put("media_type", "image/jpeg")
-                        put("data", base64Jpeg)
-                    }
-                )
-            }
-        )
+        val hasImage = !base64Jpeg.isNullOrBlank()
+        if (hasImage) {
+            add(
+                buildJsonObject {
+                    put("type", "image")
+                    put(
+                        "source",
+                        buildJsonObject {
+                            put("type", "base64")
+                            put("media_type", "image/jpeg")
+                            put("data", base64Jpeg)
+                        }
+                    )
+                }
+            )
+        }
         add(
             buildJsonObject {
                 put("type", "text")
@@ -212,6 +213,7 @@ class AnthropicNutritionService(
                         voiceTranscript = voiceTranscript,
                         localDateTimeIso = localDateTimeIso,
                         preferredMealSlot = preferredMealSlot,
+                        hasImage = hasImage,
                     )
                 )
             }
@@ -222,12 +224,12 @@ class AnthropicNutritionService(
         model: String,
         voiceTranscript: String,
         localDateTimeIso: String,
-        base64Jpeg: String,
+        base64Jpeg: String?,
         preferredMealSlot: MealSlot?,
     ): JsonObject = buildJsonObject {
         put("model", model)
         put("max_tokens", 2048)
-        put("system", NutritionPromptSpec.SYSTEM_PROMPT)
+        put("system", NutritionPromptSpec.systemPrompt(hasImage = !base64Jpeg.isNullOrBlank()))
         put(
             "output_config",
             buildJsonObject {
@@ -260,12 +262,12 @@ class AnthropicNutritionService(
         model: String,
         voiceTranscript: String,
         localDateTimeIso: String,
-        base64Jpeg: String,
+        base64Jpeg: String?,
         preferredMealSlot: MealSlot?,
     ): JsonObject = buildJsonObject {
         put("model", model)
         put("max_tokens", 2048)
-        put("system", NutritionPromptSpec.SYSTEM_PROMPT)
+        put("system", NutritionPromptSpec.systemPrompt(hasImage = !base64Jpeg.isNullOrBlank()))
         put(
             "tools",
             buildJsonArray {

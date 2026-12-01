@@ -66,7 +66,7 @@ class GeminiNutritionService(
     suspend fun analyzeMeal(
         apiKey: String,
         model: String,
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         voiceTranscript: String,
         localDateTimeIso: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         preferredMealSlot: MealSlot? = null,
@@ -75,13 +75,11 @@ class GeminiNutritionService(
         if (trimmedKey.isBlank()) {
             throw AiApiException(401, "Gemini API key is not configured. Please add it in Settings.")
         }
-        if (jpegBytes.isEmpty()) {
-            throw IllegalArgumentException("Captured meal image is empty.")
-        }
+        NutritionPromptSpec.requireImageOrTranscript(jpegBytes, voiceTranscript)
 
         val effectiveModel = model.trim().removePrefix("models/").ifBlank { AiProvider.GEMINI.defaultModel }
         val encodedModel = URLEncoder.encode(effectiveModel, StandardCharsets.UTF_8.name())
-        val encodedImage = Base64.getEncoder().encodeToString(jpegBytes)
+        val encodedImage = jpegBytes?.takeIf { it.isNotEmpty() }?.let { Base64.getEncoder().encodeToString(it) }
 
         val payload = buildGenerateContentPayload(
             voiceTranscript = voiceTranscript,
@@ -185,13 +183,15 @@ class GeminiNutritionService(
     private fun buildGenerateContentPayload(
         voiceTranscript: String,
         localDateTimeIso: String,
-        base64Jpeg: String,
+        base64Jpeg: String?,
         preferredMealSlot: MealSlot?,
     ): JsonObject {
+        val hasImage = !base64Jpeg.isNullOrBlank()
         val userPromptText = NutritionPromptSpec.buildUserPromptText(
             voiceTranscript = voiceTranscript,
             localDateTimeIso = localDateTimeIso,
             preferredMealSlot = preferredMealSlot,
+            hasImage = hasImage,
         )
 
         val responseSchema = buildJsonObject {
@@ -243,7 +243,7 @@ class GeminiNutritionService(
                     put(
                         "parts",
                         buildJsonArray {
-                            add(buildJsonObject { put("text", NutritionPromptSpec.SYSTEM_PROMPT) })
+                            add(buildJsonObject { put("text", NutritionPromptSpec.systemPrompt(hasImage = hasImage)) })
                         }
                     )
                 }
@@ -258,17 +258,19 @@ class GeminiNutritionService(
                                 "parts",
                                 buildJsonArray {
                                     add(buildJsonObject { put("text", userPromptText) })
-                                    add(
-                                        buildJsonObject {
-                                            put(
-                                                "inline_data",
-                                                buildJsonObject {
-                                                    put("mime_type", "image/jpeg")
-                                                    put("data", base64Jpeg)
-                                                }
-                                            )
-                                        }
-                                    )
+                                    if (hasImage) {
+                                        add(
+                                            buildJsonObject {
+                                                put(
+                                                    "inline_data",
+                                                    buildJsonObject {
+                                                        put("mime_type", "image/jpeg")
+                                                        put("data", base64Jpeg)
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
                                 }
                             )
                         }

@@ -5,4 +5,5 @@
     <string name="widget_description">Quick-capture a meal photo with voice description and view today\'s macros.</string>
     <string name="balance_widget_name">BiteLog Calorie Balance</string>
     <string name="balance_widget_description">Track calories spent vs. consumed and estimated kg lost or gained today.</string>
+    <string name="share_meal_label">Log with BiteLog</string>
 </resources>

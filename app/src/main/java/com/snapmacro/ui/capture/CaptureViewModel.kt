@@ -17,9 +17,34 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class CaptureInputMode {
+    CAMERA,
+    IMPORTED_PHOTO,
+    VOICE_TEXT,
+}
+
+class ImportedPhoto(
+    val id: Long,
+    val jpegBytes: ByteArray,
+    val sourceLabel: String,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ImportedPhoto) return false
+        return id == other.id && sourceLabel == other.sourceLabel
+    }
+
+    override fun hashCode(): Int = 31 * id.hashCode() + sourceLabel.hashCode()
+}
+
 sealed interface CapturePhase {
     data object Ready : CapturePhase
-    data class Analyzing(val providerName: String, val modelName: String) : CapturePhase
+    data class Analyzing(
+        val providerName: String,
+        val modelName: String,
+        val hasImage: Boolean = true,
+        val hasDescription: Boolean = false,
+    ) : CapturePhase
     data class Review(
         val mealName: String,
         val mealSlot: MealSlot,
@@ -41,6 +66,9 @@ sealed interface CapturePhase {
 
 data class CaptureUiState(
     val phase: CapturePhase = CapturePhase.Ready,
+    val inputMode: CaptureInputMode = CaptureInputMode.CAMERA,
+    val importedPhoto: ImportedPhoto? = null,
+    val isLoadingPhoto: Boolean = false,
     val selectedMealSlot: MealSlot? = null,
     val activeProvider: AiProvider = AiProvider.GEMINI,
     val activeModel: String = AiProvider.GEMINI.defaultModel,
@@ -53,6 +81,8 @@ class CaptureViewModel(
     private val mealRepository: MealRepository,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
+
+    private var photoSequence = 0L
 
     private val _uiState = MutableStateFlow(
         settingsStore.currentSettings().let { settings ->
@@ -85,7 +115,80 @@ class CaptureViewModel(
         _uiState.update { it.copy(selectedMealSlot = mealSlot) }
     }
 
+    fun setInputMode(mode: CaptureInputMode) {
+        _uiState.update { state ->
+            when (mode) {
+                CaptureInputMode.CAMERA -> state.copy(
+                    inputMode = if (state.importedPhoto != null) CaptureInputMode.IMPORTED_PHOTO else CaptureInputMode.CAMERA,
+                )
+                CaptureInputMode.IMPORTED_PHOTO -> state.copy(
+                    inputMode = if (state.importedPhoto != null) CaptureInputMode.IMPORTED_PHOTO else CaptureInputMode.CAMERA,
+                )
+                CaptureInputMode.VOICE_TEXT -> state.copy(
+                    inputMode = CaptureInputMode.VOICE_TEXT,
+                )
+            }
+        }
+    }
+
+    fun beginLoadingPhoto() {
+        _uiState.update { it.copy(isLoadingPhoto = true) }
+    }
+
+    fun setImportedPhoto(jpegBytes: ByteArray, sourceLabel: String) {
+        photoSequence++
+        _uiState.update {
+            it.copy(
+                isLoadingPhoto = false,
+                inputMode = CaptureInputMode.IMPORTED_PHOTO,
+                importedPhoto = ImportedPhoto(
+                    id = photoSequence,
+                    jpegBytes = jpegBytes,
+                    sourceLabel = sourceLabel,
+                ),
+                phase = if (it.phase is CapturePhase.Error) CapturePhase.Ready else it.phase,
+            )
+        }
+    }
+
+    fun clearImportedPhoto(targetMode: CaptureInputMode = CaptureInputMode.CAMERA) {
+        _uiState.update {
+            it.copy(
+                isLoadingPhoto = false,
+                importedPhoto = null,
+                inputMode = if (targetMode == CaptureInputMode.IMPORTED_PHOTO) CaptureInputMode.CAMERA else targetMode,
+            )
+        }
+    }
+
+    fun reportPhotoImportError(message: String) {
+        _uiState.update {
+            it.copy(
+                isLoadingPhoto = false,
+                phase = CapturePhase.Error(message = message),
+            )
+        }
+    }
+
     fun analyzeCapturedMeal(jpegBytes: ByteArray, voiceTranscript: String) {
+        analyzeMeal(jpegBytes = jpegBytes, voiceTranscript = voiceTranscript)
+    }
+
+    fun analyzeMeal(jpegBytes: ByteArray?, voiceTranscript: String) {
+        val cleanedTranscript = voiceTranscript.trim()
+        val effectiveBytes = jpegBytes?.takeIf { it.isNotEmpty() }
+        val hasImage = effectiveBytes != null
+        if (!hasImage && cleanedTranscript.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    phase = CapturePhase.Error(
+                        message = "Please snap or pick a photo, or describe your meal by voice or text first.",
+                    )
+                )
+            }
+            return
+        }
+
         val settings = settingsStore.currentSettings()
         if (!settings.hasActiveAiKey) {
             _uiState.update {
@@ -102,14 +205,23 @@ class CaptureViewModel(
         val providerName = settings.aiProvider.shortName
         val modelName = settings.activeModel
         val chosenSlot = _uiState.value.selectedMealSlot
-        _uiState.update { it.copy(phase = CapturePhase.Analyzing(providerName, modelName)) }
+        _uiState.update {
+            it.copy(
+                phase = CapturePhase.Analyzing(
+                    providerName = providerName,
+                    modelName = modelName,
+                    hasImage = hasImage,
+                    hasDescription = cleanedTranscript.isNotBlank(),
+                )
+            )
+        }
 
         viewModelScope.launch {
             try {
                 val analysis = aiRouter.analyzeMeal(
                     settings = settings,
-                    jpegBytes = jpegBytes,
-                    voiceTranscript = voiceTranscript,
+                    jpegBytes = effectiveBytes,
+                    voiceTranscript = cleanedTranscript,
                     preferredMealSlot = chosenSlot,
                 )
                 val resolvedSlot = chosenSlot ?: analysis.resolvedMealSlot()
@@ -117,7 +229,7 @@ class CaptureViewModel(
 
                 if (settings.autoLogWithoutConfirmation) {
                     _uiState.update { it.copy(phase = CapturePhase.LoggingAuto(resolvedAnalysis.mealName)) }
-                    persistAndSync(resolvedAnalysis, voiceTranscript)
+                    persistAndSync(resolvedAnalysis, cleanedTranscript)
                 } else {
                     _uiState.update {
                         it.copy(
@@ -129,7 +241,7 @@ class CaptureViewModel(
                                 carbsText = formatMacroInput(resolvedAnalysis.carbsG),
                                 fatText = formatMacroInput(resolvedAnalysis.fatG),
                                 notes = resolvedAnalysis.notes,
-                                transcript = voiceTranscript,
+                                transcript = cleanedTranscript,
                             )
                         )
                     }
@@ -140,7 +252,7 @@ class CaptureViewModel(
                 _uiState.update {
                     it.copy(
                         phase = CapturePhase.Error(
-                            message = ex.message ?: "Failed to analyze meal photo.",
+                            message = ex.message ?: "Failed to analyze meal.",
                             missingApiKey = isAuth,
                         )
                     )

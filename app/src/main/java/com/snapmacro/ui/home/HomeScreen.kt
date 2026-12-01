@@ -1,5 +1,9 @@
 package com.snapmacro.ui.home
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +29,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -59,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,12 +93,28 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToCapture: () -> Unit,
+    onNavigateToVoiceTextCapture: () -> Unit,
+    onImportGalleryPhoto: (Uri) -> Unit,
     onNavigateToMfpAuth: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { selectedUri ->
+        if (selectedUri != null) {
+            onImportGalleryPhoto(selectedUri)
+        }
+    }
+
+    val openGallery = {
+        galleryPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.checkForUpdateOnLaunch()
@@ -164,6 +187,14 @@ fun HomeScreen(
             }
 
             item {
+                QuickLogShortcutRow(
+                    onCameraClick = onNavigateToCapture,
+                    onGalleryClick = openGallery,
+                    onVoiceTextClick = onNavigateToVoiceTextCapture,
+                )
+            }
+
+            item {
                 AppUpdateBannerCard(
                     updateState = updateState,
                     onDownload = viewModel::downloadUpdate,
@@ -231,7 +262,10 @@ fun HomeScreen(
 
             if (state.todayMeals.isEmpty()) {
                 item {
-                    EmptyMealsCard(onCapture = onNavigateToCapture)
+                    EmptyMealsCard(
+                        onCapture = onNavigateToCapture,
+                        onVoiceText = onNavigateToVoiceTextCapture,
+                    )
                 }
             } else {
                 items(
@@ -790,7 +824,92 @@ private fun RetryQueueCard(
 }
 
 @Composable
-private fun EmptyMealsCard(onCapture: () -> Unit) {
+private fun QuickLogShortcutRow(
+    onCameraClick: () -> Unit,
+    onGalleryClick: () -> Unit,
+    onVoiceTextClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        QuickLogShortcutTile(
+            icon = Icons.Rounded.CameraAlt,
+            label = "Camera",
+            tint = TealPrimary,
+            onClick = onCameraClick,
+            modifier = Modifier.weight(1f),
+        )
+        QuickLogShortcutTile(
+            icon = Icons.Rounded.PhotoLibrary,
+            label = "Gallery",
+            tint = Color(0xFF0EA5E9),
+            onClick = onGalleryClick,
+            modifier = Modifier.weight(1f),
+        )
+        QuickLogShortcutTile(
+            icon = Icons.Rounded.Mic,
+            label = "Voice / Text",
+            tint = EmeraldSecondary,
+            onClick = onVoiceTextClick,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun QuickLogShortcutTile(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyMealsCard(
+    onCapture: () -> Unit,
+    onVoiceText: () -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -817,12 +936,17 @@ private fun EmptyMealsCard(onCapture: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "Tap Snap Meal, describe what's on your plate, and log straight to MyFitnessPal.",
+                text = "Snap a meal, pick from your gallery, or log by voice/text — straight to MyFitnessPal.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onCapture) {
-                Text("Quick Capture")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onCapture) {
+                    Text("Snap Meal")
+                }
+                OutlinedButton(onClick = onVoiceText) {
+                    Text("Voice / Text")
+                }
             }
         }
     }

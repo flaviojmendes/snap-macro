@@ -27,11 +27,33 @@ internal object NutritionPromptSpec {
         6. In notes, briefly summarize the key portion and hidden-fat assumptions.
     """.trimIndent()
 
+    val TEXT_ONLY_SYSTEM_PROMPT = """
+        You are an expert registered dietitian and clinical nutritionist estimating calories and macronutrients from the user's spoken or typed meal description (no photo is attached).
+        Rules:
+        1. Treat the user's stated quantities, weights, volumes, brands, and cooking methods as authoritative.
+        2. When portions or preparation details are not specified, use realistic standard serving sizes and account for typical cooking oils, sauces, or condiments.
+        3. Compute accurate total meal calories and macronutrients (protein_g, carbs_g, fat_g in grams).
+        4. Infer the most appropriate MyFitnessPal meal_slot ("Breakfast", "Lunch", "Dinner", or "Snacks") based on the meal description and the provided current local date/time.
+        5. Keep meal_name concise and descriptive (matching the language of the user's description).
+        6. In notes, briefly summarize the portion assumptions used.
+    """.trimIndent()
+
+    fun systemPrompt(hasImage: Boolean): String =
+        if (hasImage) SYSTEM_PROMPT else TEXT_ONLY_SYSTEM_PROMPT
+
+    fun requireImageOrTranscript(jpegBytes: ByteArray?, voiceTranscript: String) {
+        val hasImage = jpegBytes != null && jpegBytes.isNotEmpty()
+        if (!hasImage && voiceTranscript.isBlank()) {
+            throw IllegalArgumentException("Provide a meal photo or a meal description.")
+        }
+    }
+
     fun buildUserPromptText(
         voiceTranscript: String,
         localDateTimeIso: String,
         preferredMealSlot: MealSlot? = null,
         includeJsonFormatHint: Boolean = false,
+        hasImage: Boolean = true,
     ): String = buildString {
         append("Current local date/time: ")
         append(localDateTimeIso)
@@ -41,12 +63,18 @@ internal object NutritionPromptSpec {
             append(preferredMealSlot.apiName)
             append("\". Return this exact meal_slot.\n")
         }
-        if (voiceTranscript.isNotBlank()) {
-            append("User spoken meal description: \"")
-            append(voiceTranscript.trim())
-            append("\"")
+        if (hasImage) {
+            if (voiceTranscript.isNotBlank()) {
+                append("User spoken meal description: \"")
+                append(voiceTranscript.trim())
+                append("\"")
+            } else {
+                append("No spoken description was provided. Estimate the meal solely from the photo and current local date/time.")
+            }
         } else {
-            append("No spoken description was provided. Estimate the meal solely from the photo and current local date/time.")
+            append("No photo was provided. User meal description: \"")
+            append(voiceTranscript.trim())
+            append("\"\nEstimate calories and macronutrients from this description using realistic standard portions.")
         }
         if (includeJsonFormatHint) {
             append(

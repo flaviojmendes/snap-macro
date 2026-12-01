@@ -21,7 +21,7 @@ class AiNutritionRouter(
 
     suspend fun analyzeMeal(
         settings: AppSettingsState,
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         voiceTranscript: String,
         preferredMealSlot: MealSlot? = null,
     ): NutritionAnalysis {

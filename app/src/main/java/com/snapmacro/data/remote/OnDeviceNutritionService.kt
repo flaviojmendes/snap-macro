@@ -35,7 +35,7 @@ interface OnDeviceNanoBackend {
     suspend fun checkStatus(): OnDeviceAvailability
     fun download(): Flow<OnDeviceDownloadState>
     suspend fun generateMealJson(
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         systemPrompt: String,
         userPrompt: String,
     ): String
@@ -131,15 +131,18 @@ class MlKitGeminiNanoBackend : OnDeviceNanoBackend {
     }
 
     override suspend fun generateMealJson(
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         systemPrompt: String,
         userPrompt: String,
     ): String = withContext(Dispatchers.IO) {
         val model = getModel()
-        val request = GenerateContentRequest.Builder(
-            ImagePart(jpegBytes),
-            TextPart("$systemPrompt\n\n$userPrompt"),
-        ).apply {
+        val combinedText = TextPart("$systemPrompt\n\n$userPrompt")
+        val builder = if (jpegBytes != null && jpegBytes.isNotEmpty()) {
+            GenerateContentRequest.Builder(ImagePart(jpegBytes), combinedText)
+        } else {
+            GenerateContentRequest.Builder(combinedText)
+        }
+        val request = builder.apply {
             temperature = 0.2f
             maxOutputTokens = MAX_OUTPUT_TOKENS
             candidateCount = 1
@@ -203,14 +206,13 @@ class OnDeviceNutritionService(
     }
 
     suspend fun analyzeMeal(
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         voiceTranscript: String,
         localDateTimeIso: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         preferredMealSlot: MealSlot? = null,
     ): NutritionAnalysis = withContext(Dispatchers.IO) {
-        if (jpegBytes.isEmpty()) {
-            throw IllegalArgumentException("Captured meal image is empty.")
-        }
+        NutritionPromptSpec.requireImageOrTranscript(jpegBytes, voiceTranscript)
+        val hasImage = jpegBytes != null && jpegBytes.isNotEmpty()
 
         val status = backend.checkStatus()
         when (status) {
@@ -246,12 +248,13 @@ class OnDeviceNutritionService(
             localDateTimeIso = localDateTimeIso,
             preferredMealSlot = preferredMealSlot,
             includeJsonFormatHint = true,
+            hasImage = hasImage,
         )
 
         val rawOutput = try {
             backend.generateMealJson(
-                jpegBytes = jpegBytes,
-                systemPrompt = COMPACT_NANO_SYSTEM_PROMPT,
+                jpegBytes = jpegBytes?.takeIf { it.isNotEmpty() },
+                systemPrompt = if (hasImage) COMPACT_NANO_SYSTEM_PROMPT else COMPACT_NANO_TEXT_ONLY_SYSTEM_PROMPT,
                 userPrompt = userPrompt,
             )
         } catch (ex: Exception) {
@@ -262,7 +265,7 @@ class OnDeviceNutritionService(
         if (extractedJson.isEmpty()) {
             throw AiApiException(
                 500,
-                "On-device Gemini Nano returned empty output. Try again with a clearer photo or switch to a cloud model.",
+                "On-device Gemini Nano returned empty output. Try again or switch to a cloud model.",
             )
         }
 
@@ -282,6 +285,12 @@ class OnDeviceNutritionService(
         private val COMPACT_NANO_SYSTEM_PROMPT = """
             You are a nutritionist estimating calories and macros from a food photo and optional spoken note.
             Trust spoken quantities/brands, estimate portions from the photo, and respond ONLY with a single raw JSON object (no markdown, no extra text) with keys:
+            meal_name (short string), meal_slot ("Breakfast"|"Lunch"|"Dinner"|"Snacks"), calories (integer), protein_g (number), carbs_g (number), fat_g (number), notes (very brief, under 12 words).
+        """.trimIndent()
+
+        private val COMPACT_NANO_TEXT_ONLY_SYSTEM_PROMPT = """
+            You are a nutritionist estimating calories and macros from a meal description (no photo).
+            Use stated quantities/brands or standard realistic portions, and respond ONLY with a single raw JSON object (no markdown, no extra text) with keys:
             meal_name (short string), meal_slot ("Breakfast"|"Lunch"|"Dinner"|"Snacks"), calories (integer), protein_g (number), carbs_g (number), fat_g (number), notes (very brief, under 12 words).
         """.trimIndent()
     }

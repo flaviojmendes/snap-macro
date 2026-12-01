@@ -64,17 +64,19 @@ internal object OpenAiRequestFactory {
         model: String,
         voiceTranscript: String,
         localDateTimeIso: String,
-        base64Jpeg: String,
+        base64Jpeg: String?,
         preferredMealSlot: MealSlot? = null,
         includeReasoningEffort: Boolean = isReasoningModel(model),
         maxCompletionTokens: Int? = DEFAULT_MAX_COMPLETION_TOKENS,
         useStrictJsonSchema: Boolean = true,
     ): JsonObject {
+        val hasImage = !base64Jpeg.isNullOrBlank()
         val userPromptText = NutritionPromptSpec.buildUserPromptText(
             voiceTranscript = voiceTranscript,
             localDateTimeIso = localDateTimeIso,
             preferredMealSlot = preferredMealSlot,
             includeJsonFormatHint = !useStrictJsonSchema,
+            hasImage = hasImage,
         )
 
         val userContent: JsonArray = buildJsonArray {
@@ -84,17 +86,19 @@ internal object OpenAiRequestFactory {
                     put("text", userPromptText)
                 }
             )
-            add(
-                buildJsonObject {
-                    put("type", "image_url")
-                    put(
-                        "image_url",
-                        buildJsonObject {
-                            put("url", "data:image/jpeg;base64,$base64Jpeg")
-                        }
-                    )
-                }
-            )
+            if (hasImage) {
+                add(
+                    buildJsonObject {
+                        put("type", "image_url")
+                        put(
+                            "image_url",
+                            buildJsonObject {
+                                put("url", "data:image/jpeg;base64,$base64Jpeg")
+                            }
+                        )
+                    }
+                )
+            }
         }
 
         val responseFormat = if (useStrictJsonSchema) {
@@ -123,7 +127,7 @@ internal object OpenAiRequestFactory {
                     add(
                         buildJsonObject {
                             put("role", "system")
-                            put("content", NutritionPromptSpec.SYSTEM_PROMPT)
+                            put("content", NutritionPromptSpec.systemPrompt(hasImage = hasImage))
                         }
                     )
                     add(

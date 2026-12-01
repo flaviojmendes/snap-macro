@@ -269,7 +269,7 @@ class MultiProviderAiTest {
             }
 
             override suspend fun generateMealJson(
-                jpegBytes: ByteArray,
+                jpegBytes: ByteArray?,
                 systemPrompt: String,
                 userPrompt: String,
             ): String = """
@@ -311,7 +311,7 @@ class MultiProviderAiTest {
             override suspend fun checkStatus(): OnDeviceAvailability = OnDeviceAvailability.UNAVAILABLE
             override fun download(): Flow<OnDeviceDownloadState> = flowOf()
             override suspend fun generateMealJson(
-                jpegBytes: ByteArray,
+                jpegBytes: ByteArray?,
                 systemPrompt: String,
                 userPrompt: String,
             ): String = ""
@@ -319,5 +319,86 @@ class MultiProviderAiTest {
 
         val service = OnDeviceNutritionService(backend = unavailableBackend, json = json)
         service.analyzeMeal(byteArrayOf(1, 2, 3), "banana")
+    }
+
+    @Test
+    fun `gemini anthropic and onDevice support text-only meal analysis without photo`() = runTest {
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val gemini = GeminiNutritionService(httpClient = httpClient, baseUrl = baseUrl, json = json)
+        val claude = AnthropicNutritionService(httpClient = httpClient, baseUrl = baseUrl, json = json)
+
+        // 1. Gemini text-only
+        val wheyJson = """{"meal_name":"Whey Shake with Milk","meal_slot":"Snacks","calories":245,"protein_g":31.0,"carbs_g":14.0,"fat_g":6.0,"notes":"1 scoop whey + 200ml milk"}"""
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":${json.encodeToString(kotlinx.serialization.serializer<String>(), wheyJson)}}]},"finishReason":"STOP"}]}"""
+            )
+        )
+        val geminiRes = gemini.analyzeMeal(
+            apiKey = "AIza-test",
+            model = "gemini-3.5-flash-lite",
+            jpegBytes = null,
+            voiceTranscript = "1 scoop whey + 200ml milk",
+            localDateTimeIso = "2026-12-01T16:00:00",
+        )
+        assertEquals("Whey Shake with Milk", geminiRes.mealName)
+        val geminiReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val geminiParts = geminiReq["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
+        assertEquals(1, geminiParts.size)
+        assertTrue(geminiParts[0].jsonObject["text"]!!.jsonPrimitive.content.contains("No photo was provided"))
+
+        // 2. Anthropic text-only
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"id":"msg_text","stop_reason":"end_turn","content":[{"type":"text","text":${json.encodeToString(kotlinx.serialization.serializer<String>(), wheyJson)}}]}"""
+            )
+        )
+        val claudeRes = claude.analyzeMeal(
+            apiKey = "sk-ant-test",
+            model = "claude-haiku-5-5",
+            jpegBytes = null,
+            voiceTranscript = "1 scoop whey + 200ml milk",
+            localDateTimeIso = "2026-12-01T16:00:00",
+        )
+        assertEquals(245, claudeRes.calories)
+        val claudeReq = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val claudeBlocks = claudeReq["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray
+        assertEquals(1, claudeBlocks.size)
+        assertEquals("text", claudeBlocks[0].jsonObject["type"]?.jsonPrimitive?.content)
+
+        // 3. On-Device Gemini Nano text-only
+        var receivedImage: ByteArray? = byteArrayOf(1)
+        val nanoBackend = object : OnDeviceNanoBackend {
+            override suspend fun checkStatus(): OnDeviceAvailability = OnDeviceAvailability.AVAILABLE
+            override fun download(): Flow<OnDeviceDownloadState> = flowOf()
+            override suspend fun generateMealJson(
+                jpegBytes: ByteArray?,
+                systemPrompt: String,
+                userPrompt: String,
+            ): String {
+                receivedImage = jpegBytes
+                return wheyJson
+            }
+        }
+        val nanoService = OnDeviceNutritionService(backend = nanoBackend, json = json)
+        val nanoRes = nanoService.analyzeMeal(
+            jpegBytes = null,
+            voiceTranscript = "1 scoop whey + 200ml milk",
+            localDateTimeIso = "2026-12-01T16:00:00",
+        )
+        assertEquals(null, receivedImage)
+        assertEquals(31.0, nanoRes.proteinG, 0.001)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `text-only analysis rejects blank transcript when no photo is provided`() = runTest {
+        val baseUrl = server.url("/").toString().trimEnd('/')
+        val gemini = GeminiNutritionService(httpClient = httpClient, baseUrl = baseUrl, json = json)
+        gemini.analyzeMeal(
+            apiKey = "AIza-test",
+            model = "gemini-3.5-flash-lite",
+            jpegBytes = null,
+            voiceTranscript = "   ",
+        )
     }
 }

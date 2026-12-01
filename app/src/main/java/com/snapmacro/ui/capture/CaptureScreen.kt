@@ -2,7 +2,9 @@ package com.snapmacro.ui.capture
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -16,6 +18,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,23 +43,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,15 +82,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snapmacro.domain.model.MealSlot
+import com.snapmacro.ui.navigation.CaptureLaunchRequest
+import com.snapmacro.ui.navigation.CaptureStartMode
 import com.snapmacro.util.ImageCompressor
 import com.snapmacro.util.VoiceRecognizerController
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +106,8 @@ import java.util.concurrent.Executors
 @Composable
 fun CaptureScreen(
     viewModel: CaptureViewModel,
+    launchRequest: CaptureLaunchRequest? = null,
+    onConsumeLaunchRequest: (Int) -> Unit = {},
     onNavigateBack: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToMfpAuth: () -> Unit,
@@ -126,16 +142,6 @@ fun CaptureScreen(
                 PackageManager.PERMISSION_GRANTED
     }
 
-    LaunchedEffect(Unit) {
-        val missing = buildList {
-            if (!hasCameraPermission) add(Manifest.permission.CAMERA)
-            if (!hasAudioPermission) add(Manifest.permission.RECORD_AUDIO)
-        }
-        if (missing.isNotEmpty()) {
-            permissionLauncher.launch(missing.toTypedArray())
-        }
-    }
-
     val voiceController = remember(context) {
         VoiceRecognizerController(
             context = context,
@@ -143,6 +149,72 @@ fun CaptureScreen(
         )
     }
     val voiceState by voiceController.state.collectAsStateWithLifecycle()
+
+    fun importPhotoUri(uri: Uri, sourceLabel: String) {
+        viewModel.beginLoadingPhoto()
+        coroutineScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    ImageCompressor.compressUri(context, uri)
+                }
+            }
+            result
+                .onSuccess { bytes -> viewModel.setImportedPhoto(bytes, sourceLabel) }
+                .onFailure { ex ->
+                    viewModel.reportPhotoImportError(
+                        ex.message ?: "Unable to load selected photo."
+                    )
+                }
+        }
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { selectedUri ->
+        if (selectedUri != null) {
+            importPhotoUri(selectedUri, "Gallery Photo")
+        }
+    }
+
+    fun openGalleryPicker() {
+        galleryPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    // Apply incoming launch request (shared photo/text, gallery import, or voice/text shortcut)
+    LaunchedEffect(launchRequest?.nonce) {
+        val req = launchRequest ?: return@LaunchedEffect
+        onConsumeLaunchRequest(req.nonce)
+        req.initialTranscript?.let { initialText ->
+            voiceController.updateTranscriptManually(initialText)
+        }
+        when {
+            req.sharedImageUri != null -> {
+                importPhotoUri(req.sharedImageUri, req.sharedImageSourceLabel)
+            }
+            req.mode == CaptureStartMode.VOICE_TEXT -> {
+                viewModel.setInputMode(CaptureInputMode.VOICE_TEXT)
+            }
+            else -> {
+                viewModel.clearImportedPhoto(CaptureInputMode.CAMERA)
+            }
+        }
+    }
+
+    // Only auto-request camera permission when actually entering Camera mode
+    LaunchedEffect(uiState.inputMode, launchRequest?.nonce) {
+        val pendingNonCamera = launchRequest != null && launchRequest.mode != CaptureStartMode.CAMERA
+        if (!pendingNonCamera && uiState.inputMode == CaptureInputMode.CAMERA) {
+            val missing = buildList {
+                if (!hasCameraPermission) add(Manifest.permission.CAMERA)
+                if (!hasAudioPermission) add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (missing.isNotEmpty()) {
+                permissionLauncher.launch(missing.toTypedArray())
+            }
+        }
+    }
 
     LaunchedEffect(uiState.preferredSpeechLocale) {
         voiceController.setLocaleTag(uiState.preferredSpeechLocale)
@@ -171,208 +243,337 @@ fun CaptureScreen(
         }
     }
 
+    val switchLocale = {
+        val next = if (voiceState.activeLocaleTag.startsWith("pt", ignoreCase = true)) {
+            VoiceRecognizerController.FALLBACK_LOCALE
+        } else {
+            VoiceRecognizerController.PT_BR_LOCALE
+        }
+        voiceController.setLocaleTag(next)
+    }
+
+    val bgColor = if (uiState.inputMode == CaptureInputMode.VOICE_TEXT) {
+        Color(0xFF0B1120)
+    } else {
+        Color.Black
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(bgColor),
     ) {
-        if (hasCameraPermission) {
-            CameraPreviewView(
-                modifier = Modifier.fillMaxSize(),
-                onImageCaptureReady = { imageCapture = it },
-                onError = { viewModel.reportCameraError(it) },
-                lifecycleOwner = lifecycleOwner,
-            )
-        } else {
-            PermissionPlaceholder(
-                onRequestPermissions = {
-                    permissionLauncher.launch(
-                        arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        when (uiState.inputMode) {
+            CaptureInputMode.CAMERA -> {
+                if (hasCameraPermission) {
+                    CameraPreviewView(
+                        modifier = Modifier.fillMaxSize(),
+                        onImageCaptureReady = { imageCapture = it },
+                        onError = { viewModel.reportCameraError(it) },
+                        lifecycleOwner = lifecycleOwner,
                     )
-                },
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
-
-        // Top gradient + back button + model pill
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
-                    )
-                )
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = {
-                        voiceController.stopListening()
-                        onNavigateBack()
-                    },
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                    )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.55f),
-                ) {
-                    val statusParts = buildList {
-                        add("${uiState.activeProvider.shortName} • ${uiState.activeModel}")
-                        uiState.selectedMealSlot?.let { add(it.displayName) }
-                        if (uiState.autoLogEnabled) add("Auto-Log")
-                    }
-                    Text(
-                        text = statusParts.joinToString(" • "),
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                } else {
+                    PermissionPlaceholder(
+                        onRequestPermissions = {
+                            permissionLauncher.launch(
+                                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                            )
+                        },
+                        onPickFromGallery = ::openGalleryPicker,
+                        onUseVoiceText = { viewModel.setInputMode(CaptureInputMode.VOICE_TEXT) },
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
             }
-        }
 
-        // Bottom gradient with meal selector, live partial transcription & shutter + mic controls
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+            CaptureInputMode.IMPORTED_PHOTO -> {
+                val photo = uiState.importedPhoto
+                if (photo != null) {
+                    ImportedPhotoBackdrop(
+                        photo = photo,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                )
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            MealSlotSelectorBar(
-                selectedSlot = uiState.selectedMealSlot,
-                enabled = uiState.phase is CapturePhase.Ready,
-                onSelect = viewModel::selectMealSlot,
-            )
+                }
+            }
 
-            LiveTranscriptOverlay(
-                transcript = voiceState.combinedTranscript,
-                isListening = voiceState.isListening,
-                localeTag = voiceState.activeLocaleTag,
-                speechError = voiceState.errorMessage,
-                onSwitchLocale = {
-                    val next = if (voiceState.activeLocaleTag.startsWith("pt", ignoreCase = true)) {
-                        VoiceRecognizerController.FALLBACK_LOCALE
-                    } else {
-                        VoiceRecognizerController.PT_BR_LOCALE
-                    }
-                    voiceController.setLocaleTag(next)
-                },
-                onEditClick = { showEditNoteDialog = true },
-                onClearClick = { voiceController.clearTranscript() },
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Mic button: tap to toggle OR press-and-hold to dictate
-                MicControlButton(
-                    isListening = voiceState.isListening,
-                    enabled = hasAudioPermission && uiState.phase is CapturePhase.Ready,
-                    onStart = {
+            CaptureInputMode.VOICE_TEXT -> {
+                VoiceTextCaptureBody(
+                    selectedMealSlot = uiState.selectedMealSlot,
+                    enabled = uiState.phase is CapturePhase.Ready,
+                    voiceState = voiceState,
+                    hasAudioPermission = hasAudioPermission,
+                    onSelectMealSlot = viewModel::selectMealSlot,
+                    onTextChanged = { newText ->
+                        if (voiceState.isListening) {
+                            voiceController.stopListening()
+                        }
+                        voiceController.updateTranscriptManually(newText)
+                    },
+                    onSwitchLocale = switchLocale,
+                    onClearText = { voiceController.clearTranscript() },
+                    onStartMic = {
                         if (hasAudioPermission) {
                             voiceController.startListening()
                         } else {
                             permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
                         }
                     },
-                    onStop = { voiceController.stopListening() },
-                    onPermissionNeeded = {
+                    onStopMic = { voiceController.stopListening() },
+                    onAudioPermissionNeeded = {
                         permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
                     },
+                    onAttachGalleryPhoto = ::openGalleryPicker,
+                    onAnalyzeTextOnly = {
+                        val finalText = voiceController.stopListening()
+                        viewModel.analyzeMeal(jpegBytes = null, voiceTranscript = finalText)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // Top bar with Back button, Photo / Voice-Text mode switcher, and active AI badge
+        CaptureTopBar(
+            inputMode = uiState.inputMode,
+            hasImportedPhoto = uiState.importedPhoto != null,
+            providerLabel = buildList {
+                add("${uiState.activeProvider.shortName} • ${uiState.activeModel}")
+                uiState.selectedMealSlot?.let { add(it.displayName) }
+                if (uiState.autoLogEnabled) add("Auto-Log")
+            }.joinToString(" • "),
+            onBack = {
+                voiceController.stopListening()
+                onNavigateBack()
+            },
+            onSelectPhotoMode = { viewModel.setInputMode(CaptureInputMode.CAMERA) },
+            onSelectVoiceTextMode = { viewModel.setInputMode(CaptureInputMode.VOICE_TEXT) },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        // Bottom controls for Camera & Imported Photo modes
+        if (uiState.inputMode == CaptureInputMode.CAMERA || uiState.inputMode == CaptureInputMode.IMPORTED_PHOTO) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (uiState.inputMode == CaptureInputMode.IMPORTED_PHOTO && uiState.importedPhoto != null) {
+                    ImportedPhotoActionBar(
+                        sourceLabel = uiState.importedPhoto!!.sourceLabel,
+                        onChangePhoto = ::openGalleryPicker,
+                        onUseCamera = { viewModel.clearImportedPhoto(CaptureInputMode.CAMERA) },
+                    )
+                }
+
+                MealSlotSelectorBar(
+                    selectedSlot = uiState.selectedMealSlot,
+                    enabled = uiState.phase is CapturePhase.Ready,
+                    onSelect = viewModel::selectMealSlot,
                 )
 
-                // Primary Shutter Button
-                CaptureShutterButton(
-                    enabled = hasCameraPermission &&
-                        !isTakingPicture &&
-                        uiState.phase is CapturePhase.Ready &&
-                        imageCapture != null,
-                    onCapture = {
-                        val capture = imageCapture ?: return@CaptureShutterButton
+                LiveTranscriptOverlay(
+                    transcript = voiceState.combinedTranscript,
+                    isListening = voiceState.isListening,
+                    localeTag = voiceState.activeLocaleTag,
+                    speechError = voiceState.errorMessage,
+                    showTextOnlySubmit = uiState.inputMode == CaptureInputMode.CAMERA &&
+                        voiceState.combinedTranscript.isNotBlank() &&
+                        uiState.phase is CapturePhase.Ready,
+                    placeholderHint = if (uiState.inputMode == CaptureInputMode.IMPORTED_PHOTO) {
+                        "Optional: speak or tap to add portions/ingredients"
+                    } else {
+                        "Tap or hold mic to describe meal"
+                    },
+                    onSwitchLocale = switchLocale,
+                    onEditClick = { showEditNoteDialog = true },
+                    onClearClick = { voiceController.clearTranscript() },
+                    onAnalyzeTextOnly = {
                         val finalTranscript = voiceController.stopListening()
-                        isTakingPicture = true
-                        capture.takePicture(
-                            cameraExecutor,
-                            object : ImageCapture.OnImageCapturedCallback() {
-                                override fun onCaptureSuccess(image: ImageProxy) {
-                                    coroutineScope.launch {
-                                        val compressedResult = runCatching {
-                                            withContext(Dispatchers.Default) {
-                                                ImageCompressor.compressImageProxy(image)
-                                            }
-                                        }
-                                        isTakingPicture = false
-                                        compressedResult
-                                            .onSuccess { jpegBytes ->
-                                                viewModel.analyzeCapturedMeal(jpegBytes, finalTranscript)
-                                            }
-                                            .onFailure { ex ->
-                                                viewModel.reportCameraError(
-                                                    ex.message ?: "Failed to process captured image."
-                                                )
-                                            }
-                                    }
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    isTakingPicture = false
-                                    viewModel.reportCameraError(
-                                        exception.message ?: "Camera capture failed."
-                                    )
-                                }
-                            },
-                        )
+                        viewModel.analyzeMeal(jpegBytes = null, voiceTranscript = finalTranscript)
                     },
                 )
 
-                // Edit text note manually shortcut
-                IconButton(
-                    onClick = { showEditNoteDialog = true },
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f)),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Type or edit meal description",
-                        tint = Color.White,
-                    )
+                if (uiState.inputMode == CaptureInputMode.IMPORTED_PHOTO) {
+                    val imported = uiState.importedPhoto
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MicControlButton(
+                            isListening = voiceState.isListening,
+                            enabled = hasAudioPermission && uiState.phase is CapturePhase.Ready,
+                            onStart = {
+                                if (hasAudioPermission) {
+                                    voiceController.startListening()
+                                } else {
+                                    permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                                }
+                            },
+                            onStop = { voiceController.stopListening() },
+                            onPermissionNeeded = {
+                                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                            },
+                        )
+
+                        Button(
+                            onClick = {
+                                val bytes = imported?.jpegBytes ?: return@Button
+                                val finalTranscript = voiceController.stopListening()
+                                viewModel.analyzeMeal(jpegBytes = bytes, voiceTranscript = finalTranscript)
+                            },
+                            enabled = imported != null && uiState.phase is CapturePhase.Ready,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF10B981),
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(58.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Analyze Photo",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { showEditNoteDialog = true },
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Type or edit meal description",
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MicControlButton(
+                            isListening = voiceState.isListening,
+                            enabled = hasAudioPermission && uiState.phase is CapturePhase.Ready,
+                            onStart = {
+                                if (hasAudioPermission) {
+                                    voiceController.startListening()
+                                } else {
+                                    permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                                }
+                            },
+                            onStop = { voiceController.stopListening() },
+                            onPermissionNeeded = {
+                                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                            },
+                        )
+
+                        CaptureShutterButton(
+                            enabled = hasCameraPermission &&
+                                !isTakingPicture &&
+                                uiState.phase is CapturePhase.Ready &&
+                                imageCapture != null,
+                            onCapture = {
+                                val capture = imageCapture ?: return@CaptureShutterButton
+                                val finalTranscript = voiceController.stopListening()
+                                isTakingPicture = true
+                                capture.takePicture(
+                                    cameraExecutor,
+                                    object : ImageCapture.OnImageCapturedCallback() {
+                                        override fun onCaptureSuccess(image: ImageProxy) {
+                                            coroutineScope.launch {
+                                                val compressedResult = runCatching {
+                                                    withContext(Dispatchers.Default) {
+                                                        ImageCompressor.compressImageProxy(image)
+                                                    }
+                                                }
+                                                isTakingPicture = false
+                                                compressedResult
+                                                    .onSuccess { jpegBytes ->
+                                                        viewModel.analyzeMeal(jpegBytes, finalTranscript)
+                                                    }
+                                                    .onFailure { ex ->
+                                                        viewModel.reportCameraError(
+                                                            ex.message ?: "Failed to process captured image."
+                                                        )
+                                                    }
+                                            }
+                                        }
+
+                                        override fun onError(exception: ImageCaptureException) {
+                                            isTakingPicture = false
+                                            viewModel.reportCameraError(
+                                                exception.message ?: "Camera capture failed."
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                        )
+
+                        // Pick existing meal photo from Gallery
+                        IconButton(
+                            onClick = ::openGalleryPicker,
+                            enabled = uiState.phase is CapturePhase.Ready,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.18f)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = "Pick meal photo from gallery",
+                                tint = Color.White,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Analyzing / Auto-logging overlay
+        if (uiState.isLoadingPhoto) {
+            BusyOverlay(
+                title = "Loading photo...",
+                subtitle = "Preparing image for nutrition analysis",
+            )
+        }
+
+        // Analyzing / Auto-logging / Review / Error overlays
         when (val phase = uiState.phase) {
             is CapturePhase.Analyzing -> {
+                val subtitle = when {
+                    phase.hasImage && phase.hasDescription ->
+                        "Sending photo & description to ${phase.providerName} (${phase.modelName})"
+                    phase.hasImage ->
+                        "Sending photo to ${phase.providerName} (${phase.modelName})"
+                    else ->
+                        "Estimating macros from description with ${phase.providerName} (${phase.modelName})"
+                }
                 BusyOverlay(
                     title = "Analyzing meal...",
-                    subtitle = "Sending photo & description to ${phase.providerName} (${phase.modelName})",
+                    subtitle = subtitle,
                 )
             }
             is CapturePhase.LoggingAuto -> {
@@ -489,6 +690,435 @@ fun CaptureScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun CaptureTopBar(
+    inputMode: CaptureInputMode,
+    hasImportedPhoto: Boolean,
+    providerLabel: String,
+    onBack: () -> Unit,
+    onSelectPhotoMode: () -> Unit,
+    onSelectVoiceTextMode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isVoiceText = inputMode == CaptureInputMode.VOICE_TEXT
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                )
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                )
+            }
+
+            // Segmented mode toggle: Photo (Camera/Gallery) vs Voice / Text (No Photo)
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.58f),
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+            ) {
+                Row(
+                    modifier = Modifier.padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ModeSegmentTab(
+                        label = if (hasImportedPhoto && !isVoiceText) "Photo" else "Camera",
+                        selected = !isVoiceText,
+                        onClick = onSelectPhotoMode,
+                    )
+                    ModeSegmentTab(
+                        label = "Voice / Text",
+                        selected = isVoiceText,
+                        onClick = onSelectVoiceTextMode,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.size(48.dp))
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.52f),
+        ) {
+            Text(
+                text = providerLabel,
+                color = Color.White.copy(alpha = 0.92f),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModeSegmentTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun ImportedPhotoBackdrop(
+    photo: ImportedPhoto,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = remember(photo.id) {
+        ImageCompressor.decodePreviewBitmap(photo.jpegBytes)
+    }
+    Box(
+        modifier = modifier.background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = photo.sourceLabel,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = "Photo ready for analysis",
+                color = Color.White.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ImportedPhotoActionBar(
+    sourceLabel: String,
+    onChangePhoto: () -> Unit,
+    onUseCamera: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = Color(0xFF10B981).copy(alpha = 0.24f),
+            modifier = Modifier.border(1.dp, Color(0xFF34D399).copy(alpha = 0.5f), CircleShape),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    tint = Color(0xFF34D399),
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = sourceLabel,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+                    .clickable(onClick = onChangePhoto),
+            ) {
+                Text(
+                    text = "Change",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+                    .clickable(onClick = onUseCamera),
+            ) {
+                Text(
+                    text = "Camera",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceTextCaptureBody(
+    selectedMealSlot: MealSlot?,
+    enabled: Boolean,
+    voiceState: com.snapmacro.util.VoiceRecognizerState,
+    hasAudioPermission: Boolean,
+    onSelectMealSlot: (MealSlot?) -> Unit,
+    onTextChanged: (String) -> Unit,
+    onSwitchLocale: () -> Unit,
+    onClearText: () -> Unit,
+    onStartMic: () -> Unit,
+    onStopMic: () -> Unit,
+    onAudioPermissionNeeded: () -> Unit,
+    onAttachGalleryPhoto: () -> Unit,
+    onAnalyzeTextOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fieldValue = if (voiceState.isListening) {
+        voiceState.combinedTranscript
+    } else {
+        voiceState.confirmedText
+    }
+
+    Column(
+        modifier = modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(top = 96.dp, start = 18.dp, end = 18.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Log by Voice or Text",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = "Describe what you ate — no photo needed. Include portions or brands for best accuracy.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+            }
+
+            MealSlotSelectorBar(
+                selectedSlot = selectedMealSlot,
+                enabled = enabled,
+                onSelect = onSelectMealSlot,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (voiceState.isListening) "Listening..." else "Meal description",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (voiceState.isListening) Color(0xFF34D399) else Color.White.copy(alpha = 0.85f),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onSwitchLocale),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = "Switch language",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = voiceState.activeLocaleTag,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+
+                    if (fieldValue.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onClearText),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Clear,
+                                    contentDescription = "Clear text",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "Clear",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = fieldValue,
+                onValueChange = onTextChanged,
+                enabled = enabled,
+                minLines = 4,
+                maxLines = 8,
+                placeholder = {
+                    Text(
+                        text = "e.g. 1 scoop whey protein, 200ml milk, 1 banana\nor: 200g frango grelhado, 150g arroz, salada com azeite",
+                        color = Color.White.copy(alpha = 0.45f),
+                    )
+                },
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                    focusedBorderColor = Color(0xFF10B981),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                    cursorColor = Color(0xFF34D399),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!voiceState.errorMessage.isNullOrBlank()) {
+                Text(
+                    text = voiceState.errorMessage,
+                    color = Color(0xFFFCA5A5),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
+            OutlinedButton(
+                onClick = onAttachGalleryPhoto,
+                enabled = enabled,
+                shape = CircleShape,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White.copy(alpha = 0.9f)),
+                modifier = Modifier.align(Alignment.Start),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Attach Photo from Gallery")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MicControlButton(
+                isListening = voiceState.isListening,
+                enabled = hasAudioPermission && enabled,
+                onStart = onStartMic,
+                onStop = onStopMic,
+                onPermissionNeeded = onAudioPermissionNeeded,
+            )
+
+            Button(
+                onClick = onAnalyzeTextOnly,
+                enabled = fieldValue.isNotBlank() && enabled,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF10B981),
+                    contentColor = Color.White,
+                    disabledContainerColor = Color.White.copy(alpha = 0.16f),
+                    disabledContentColor = Color.White.copy(alpha = 0.45f),
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Analyze Meal",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 
@@ -616,14 +1246,20 @@ private fun LiveTranscriptOverlay(
     isListening: Boolean,
     localeTag: String,
     speechError: String?,
+    showTextOnlySubmit: Boolean,
+    placeholderHint: String,
     onSwitchLocale: () -> Unit,
     onEditClick: () -> Unit,
     onClearClick: () -> Unit,
+    onAnalyzeTextOnly: () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = Color.Black.copy(alpha = 0.65f),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onEditClick),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -637,11 +1273,14 @@ private fun LiveTranscriptOverlay(
                 Text(
                     text = when {
                         isListening -> "Listening..."
-                        transcript.isNotBlank() -> "Voice Note"
-                        else -> "Tap or hold mic to describe meal"
+                        transcript.isNotBlank() -> "Meal Note (tap to edit)"
+                        else -> placeholderHint
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isListening) Color(0xFF34D399) else Color.White.copy(alpha = 0.78f),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
 
                 Row(
@@ -692,10 +1331,38 @@ private fun LiveTranscriptOverlay(
                     text = transcript,
                     color = Color.White,
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onEditClick),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            if (showTextOnlySubmit) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF10B981).copy(alpha = 0.22f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .border(1.dp, Color(0xFF34D399).copy(alpha = 0.55f), CircleShape)
+                        .clickable(onClick = onAnalyzeTextOnly),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color(0xFF34D399),
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "Analyze without photo",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
 
             if (!speechError.isNullOrBlank()) {
@@ -755,7 +1422,6 @@ private fun MicControlButton(
                         if (wasListening) {
                             onStop()
                         } else if (heldMs > 350L) {
-                            // Press-and-hold released: stop dictation automatically
                             onStop()
                         }
                     } else if (!wasListening) {
@@ -802,6 +1468,8 @@ private fun CaptureShutterButton(
 @Composable
 private fun PermissionPlaceholder(
     onRequestPermissions: () -> Unit,
+    onPickFromGallery: () -> Unit,
+    onUseVoiceText: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -810,18 +1478,32 @@ private fun PermissionPlaceholder(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "Camera & Microphone Access",
+            text = "Camera Access Needed",
             style = MaterialTheme.typography.titleLarge,
             color = Color.White,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "BiteLog needs camera permission to photograph your meal and microphone permission for voice descriptions.",
+            text = "Grant camera access to snap meals directly, or pick a photo from your gallery / log by voice or text instead.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = 0.8f),
         )
         Button(onClick = onRequestPermissions) {
-            Text("Grant Permissions")
+            Text("Grant Camera Permission")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = onPickFromGallery,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            ) {
+                Text("Gallery")
+            }
+            OutlinedButton(
+                onClick = onUseVoiceText,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            ) {
+                Text("Voice / Text")
+            }
         }
     }
 }

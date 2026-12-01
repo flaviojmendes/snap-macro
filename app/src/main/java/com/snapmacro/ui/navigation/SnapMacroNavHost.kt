@@ -1,8 +1,13 @@
 package com.snapmacro.ui.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -31,25 +36,46 @@ object Routes {
 @Composable
 fun SnapMacroNavHost(
     app: SnapMacroApp,
-    startInQuickCapture: Boolean,
-    quickCaptureNonce: Int,
+    pendingCaptureLaunch: CaptureLaunchRequest?,
+    onConsumeCaptureLaunch: (Int) -> Unit,
     navController: NavHostController = rememberNavController(),
 ) {
-    val startDestination = remember(startInQuickCapture) {
+    var localNonce by remember { mutableIntStateOf(10_000) }
+    var localCaptureLaunch by remember { mutableStateOf<CaptureLaunchRequest?>(null) }
+
+    val startDestination = remember {
         val onboardingDone = app.settingsStore.currentSettings().onboardingCompleted
         when {
             !onboardingDone -> Routes.ONBOARDING
-            startInQuickCapture -> Routes.CAPTURE
+            pendingCaptureLaunch != null -> Routes.CAPTURE
             else -> Routes.HOME
         }
     }
 
-    LaunchedEffect(quickCaptureNonce) {
-        if (quickCaptureNonce > 0 && navController.currentDestination?.route != Routes.CAPTURE) {
+    LaunchedEffect(pendingCaptureLaunch?.nonce) {
+        if (pendingCaptureLaunch != null &&
+            app.settingsStore.currentSettings().onboardingCompleted &&
+            navController.currentDestination?.route != Routes.CAPTURE
+        ) {
             navController.navigate(Routes.CAPTURE) {
                 launchSingleTop = true
             }
         }
+    }
+
+    fun openCapture(
+        mode: CaptureStartMode = CaptureStartMode.CAMERA,
+        imageUri: Uri? = null,
+        sourceLabel: String = "Gallery Photo",
+    ) {
+        localNonce++
+        localCaptureLaunch = CaptureLaunchRequest(
+            nonce = localNonce,
+            mode = mode,
+            sharedImageUri = imageUri,
+            sharedImageSourceLabel = sourceLabel,
+        )
+        navController.navigate(Routes.CAPTURE) { launchSingleTop = true }
     }
 
     NavHost(
@@ -69,6 +95,9 @@ fun SnapMacroNavHost(
                     navController.navigate(Routes.HOME) {
                         popUpTo(Routes.ONBOARDING) { inclusive = true }
                         launchSingleTop = true
+                    }
+                    if (pendingCaptureLaunch != null) {
+                        navController.navigate(Routes.CAPTURE) { launchSingleTop = true }
                     }
                 },
                 onFinishedToCapture = {
@@ -93,7 +122,17 @@ fun SnapMacroNavHost(
             HomeScreen(
                 viewModel = vm,
                 onNavigateToCapture = {
-                    navController.navigate(Routes.CAPTURE) { launchSingleTop = true }
+                    openCapture(mode = CaptureStartMode.CAMERA)
+                },
+                onNavigateToVoiceTextCapture = {
+                    openCapture(mode = CaptureStartMode.VOICE_TEXT)
+                },
+                onImportGalleryPhoto = { uri ->
+                    openCapture(
+                        mode = CaptureStartMode.IMPORTED_PHOTO,
+                        imageUri = uri,
+                        sourceLabel = "Gallery Photo",
+                    )
                 },
                 onNavigateToMfpAuth = {
                     navController.navigate(Routes.MFP_AUTH) { launchSingleTop = true }
@@ -115,8 +154,16 @@ fun SnapMacroNavHost(
                     settingsStore = app.settingsStore,
                 )
             )
+            val effectiveLaunch = pendingCaptureLaunch ?: localCaptureLaunch
             CaptureScreen(
                 viewModel = vm,
+                launchRequest = effectiveLaunch,
+                onConsumeLaunchRequest = { consumedNonce ->
+                    onConsumeCaptureLaunch(consumedNonce)
+                    if (localCaptureLaunch?.nonce == consumedNonce) {
+                        localCaptureLaunch = null
+                    }
+                },
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
                         navController.navigate(Routes.HOME) {

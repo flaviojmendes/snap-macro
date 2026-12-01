@@ -1,6 +1,7 @@
 package com.snapmacro
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,19 +10,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.IntentCompat
+import com.snapmacro.ui.navigation.CaptureLaunchRequest
+import com.snapmacro.ui.navigation.CaptureStartMode
 import com.snapmacro.ui.navigation.SnapMacroNavHost
 import com.snapmacro.ui.theme.SnapMacroTheme
 
 class MainActivity : ComponentActivity() {
 
-    private var startInQuickCapture by mutableStateOf(false)
-    private var quickCaptureNonce by mutableIntStateOf(0)
+    private var launchCounter by mutableIntStateOf(0)
+    private var pendingCaptureLaunch by mutableStateOf<CaptureLaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null && intent?.action == ACTION_QUICK_CAPTURE) {
-            startInQuickCapture = true
+        if (savedInstanceState == null) {
+            extractLaunchRequest(intent)?.let { pendingCaptureLaunch = it }
         }
 
         val app = application as SnapMacroApp
@@ -29,8 +33,12 @@ class MainActivity : ComponentActivity() {
             SnapMacroTheme {
                 SnapMacroNavHost(
                     app = app,
-                    startInQuickCapture = startInQuickCapture,
-                    quickCaptureNonce = quickCaptureNonce,
+                    pendingCaptureLaunch = pendingCaptureLaunch,
+                    onConsumeCaptureLaunch = { consumedNonce ->
+                        if (pendingCaptureLaunch?.nonce == consumedNonce) {
+                            pendingCaptureLaunch = null
+                        }
+                    },
                 )
             }
         }
@@ -39,8 +47,48 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == ACTION_QUICK_CAPTURE) {
-            quickCaptureNonce++
+        extractLaunchRequest(intent)?.let { pendingCaptureLaunch = it }
+    }
+
+    private fun extractLaunchRequest(intent: Intent?): CaptureLaunchRequest? {
+        if (intent == null) return null
+        return when (intent.action) {
+            ACTION_QUICK_CAPTURE -> {
+                launchCounter++
+                CaptureLaunchRequest(
+                    nonce = launchCounter,
+                    mode = CaptureStartMode.CAMERA,
+                )
+            }
+            Intent.ACTION_SEND -> {
+                val type = intent.type.orEmpty()
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
+                val streamUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+
+                when {
+                    streamUri != null && (type.startsWith("image/") || type.isBlank()) -> {
+                        launchCounter++
+                        CaptureLaunchRequest(
+                            nonce = launchCounter,
+                            mode = CaptureStartMode.IMPORTED_PHOTO,
+                            sharedImageUri = streamUri,
+                            sharedImageSourceLabel = "Shared Photo",
+                            initialTranscript = sharedText,
+                        )
+                    }
+                    sharedText != null -> {
+                        launchCounter++
+                        CaptureLaunchRequest(
+                            nonce = launchCounter,
+                            mode = CaptureStartMode.VOICE_TEXT,
+                            initialTranscript = sharedText,
+                        )
+                    }
+                    else -> null
+                }
+            }
+            else -> null
         }
     }
 

@@ -432,4 +432,36 @@ class OpenAiNutritionServiceTest {
             assertFalse(reqJson.containsKey("temperature"))
         }
     }
+
+    @Test
+    fun `analyzeMeal supports text-only voice description without image_url part`() = runTest {
+        val structuredJson = """
+            {"meal_name":"Whey + Milk + Banana","meal_slot":"Snacks","calories":350,"protein_g":32.0,"carbs_g":40.0,"fat_g":6.0,"notes":"1 scoop whey, 200ml milk, 1 medium banana"}
+        """.trimIndent()
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{"choices":[{"message":{"role":"assistant","content":${json.encodeToString(kotlinx.serialization.serializer<String>(), structuredJson)}},"finish_reason":"stop"}]}""",
+                ),
+        )
+
+        val result = service.analyzeMeal(
+            apiKey = "sk-test",
+            model = "gpt-6.1-terra",
+            jpegBytes = null,
+            voiceTranscript = "1 scoop whey, 200ml milk, 1 banana",
+            localDateTimeIso = "2026-12-01T16:30:00",
+        )
+
+        assertEquals("Whey + Milk + Banana", result.mealName)
+        assertEquals(350, result.calories)
+
+        val reqJson = json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val userContent = reqJson["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray
+        assertEquals(1, userContent.size)
+        assertEquals("text", userContent[0].jsonObject["type"]?.jsonPrimitive?.content)
+        assertTrue(userContent[0].jsonObject["text"]!!.jsonPrimitive.content.contains("No photo was provided"))
+    }
 }

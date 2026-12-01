@@ -23,7 +23,7 @@ class OpenAiNutritionService(
     suspend fun analyzeMeal(
         apiKey: String,
         model: String,
-        jpegBytes: ByteArray,
+        jpegBytes: ByteArray?,
         voiceTranscript: String,
         localDateTimeIso: String = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         preferredMealSlot: MealSlot? = null,
@@ -33,12 +33,10 @@ class OpenAiNutritionService(
         if (trimmedKey.isBlank()) {
             throw OpenAiApiException(401, "API key is not configured. Please add it in Settings.")
         }
-        if (jpegBytes.isEmpty()) {
-            throw IllegalArgumentException("Captured meal image is empty.")
-        }
+        NutritionPromptSpec.requireImageOrTranscript(jpegBytes, voiceTranscript)
 
         val effectiveModel = model.trim().ifBlank { DEFAULT_MODEL }
-        val encodedImage = Base64.getEncoder().encodeToString(jpegBytes)
+        val encodedImage = jpegBytes?.takeIf { it.isNotEmpty() }?.let { Base64.getEncoder().encodeToString(it) }
         val endpointUrl = resolveChatCompletionsUrl(baseUrlOverride?.trim().takeUnless { it.isNullOrBlank() } ?: baseUrl)
 
         var useReasoningEffort = OpenAiRequestFactory.isReasoningModel(effectiveModel)
@@ -177,7 +175,7 @@ class OpenAiNutritionService(
         model: String,
         voiceTranscript: String,
         localDateTimeIso: String,
-        base64Jpeg: String,
+        base64Jpeg: String?,
         preferredMealSlot: MealSlot?,
         includeReasoningEffort: Boolean,
         maxCompletionTokens: Int?,
