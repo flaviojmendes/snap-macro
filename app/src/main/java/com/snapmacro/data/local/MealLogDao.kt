@@ -22,6 +22,9 @@ interface MealLogDao {
     @Query("SELECT * FROM meal_logs WHERE dateIso = :dateIso ORDER BY createdAtEpochMs DESC")
     suspend fun getMealsForDateOnce(dateIso: String): List<MealLogEntity>
 
+    @Query("SELECT * FROM meal_logs ORDER BY createdAtEpochMs DESC LIMIT :limit")
+    fun observeRecentMeals(limit: Int = 60): Flow<List<MealLogEntity>>
+
     @Query("SELECT * FROM meal_logs WHERE id = :id")
     suspend fun getById(id: Long): MealLogEntity?
 

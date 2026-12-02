@@ -114,6 +114,18 @@ fun SettingsScreen(
     var manualBurnDraft by remember(state.settings.manualDailyBurnKcal) {
         mutableStateOf(state.settings.manualDailyBurnKcal.toString())
     }
+    var goalCaloriesDraft by remember(state.settings.dailyCalorieGoal) {
+        mutableStateOf(state.settings.dailyCalorieGoal.toString())
+    }
+    var goalProteinDraft by remember(state.settings.dailyProteinGoalG) {
+        mutableStateOf(state.settings.dailyProteinGoalG.toString())
+    }
+    var goalCarbsDraft by remember(state.settings.dailyCarbsGoalG) {
+        mutableStateOf(state.settings.dailyCarbsGoalG.toString())
+    }
+    var goalFatDraft by remember(state.settings.dailyFatGoalG) {
+        mutableStateOf(state.settings.dailyFatGoalG.toString())
+    }
 
     val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
@@ -713,6 +725,98 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            // Daily Calorie & Macro Goals Section
+            BrutalCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Daily Calorie & Macro Goals",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Powers the Remaining budget toggle (Eaten / Left) and macro progress bars on Home.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = goalCaloriesDraft,
+                            onValueChange = { goalCaloriesDraft = it },
+                            label = { Text("Calories (kcal)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = goalProteinDraft,
+                            onValueChange = { goalProteinDraft = it },
+                            label = { Text("Protein (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = goalCarbsDraft,
+                            onValueChange = { goalCarbsDraft = it },
+                            label = { Text("Carbs (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = goalFatDraft,
+                            onValueChange = { goalFatDraft = it },
+                            label = { Text("Fat (g)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Background sync refreshes every 30 min.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        Button(
+                            onClick = {
+                                viewModel.saveDailyMacroGoals(
+                                    caloriesRaw = goalCaloriesDraft,
+                                    proteinRaw = goalProteinDraft,
+                                    carbsRaw = goalCarbsDraft,
+                                    fatRaw = goalFatDraft,
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text("Save goals", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
 

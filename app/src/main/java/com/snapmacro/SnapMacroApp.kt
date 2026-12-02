@@ -14,6 +14,7 @@ import com.snapmacro.data.remote.OnDeviceNutritionService
 import com.snapmacro.data.remote.OpenAiNutritionService
 import com.snapmacro.data.remote.OpenFoodFactsService
 import com.snapmacro.data.repository.MealRepository
+import com.snapmacro.worker.BiteLogSyncWorker
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -82,6 +83,7 @@ class SnapMacroApp : Application() {
         mealRepository = MealRepository(
             appContext = this,
             mealLogDao = database.mealLogDao(),
+            favoriteMealDao = database.favoriteMealDao(),
             mfpRepository = mfpRepository,
             settingsStore = settingsStore,
         )
@@ -95,5 +97,6 @@ class SnapMacroApp : Application() {
             settingsStore = settingsStore,
         )
         openFoodFactsService = OpenFoodFactsService(httpClient = okHttpClient)
+        BiteLogSyncWorker.schedulePeriodicSync(this)
     }
 }

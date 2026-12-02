@@ -67,6 +67,7 @@ fun SnapMacroNavHost(
         mode: CaptureStartMode = CaptureStartMode.CAMERA,
         imageUri: Uri? = null,
         sourceLabel: String = "Gallery Photo",
+        targetDateIso: String? = null,
     ) {
         localNonce++
         localCaptureLaunch = CaptureLaunchRequest(
@@ -74,6 +75,7 @@ fun SnapMacroNavHost(
             mode = mode,
             sharedImageUri = imageUri,
             sharedImageSourceLabel = sourceLabel,
+            targetDateIso = targetDateIso,
         )
         navController.navigate(Routes.CAPTURE) { launchSingleTop = true }
     }
@@ -121,20 +123,21 @@ fun SnapMacroNavHost(
             )
             HomeScreen(
                 viewModel = vm,
-                onNavigateToCapture = {
-                    openCapture(mode = CaptureStartMode.CAMERA)
+                onNavigateToCapture = { dateIso ->
+                    openCapture(mode = CaptureStartMode.CAMERA, targetDateIso = dateIso)
                 },
-                onNavigateToBarcodeCapture = {
-                    openCapture(mode = CaptureStartMode.BARCODE)
+                onNavigateToBarcodeCapture = { dateIso ->
+                    openCapture(mode = CaptureStartMode.BARCODE, targetDateIso = dateIso)
                 },
-                onNavigateToVoiceTextCapture = {
-                    openCapture(mode = CaptureStartMode.VOICE_TEXT)
+                onNavigateToVoiceTextCapture = { dateIso ->
+                    openCapture(mode = CaptureStartMode.VOICE_TEXT, targetDateIso = dateIso)
                 },
-                onImportGalleryPhoto = { uri ->
+                onImportGalleryPhoto = { uri, dateIso ->
                     openCapture(
                         mode = CaptureStartMode.IMPORTED_PHOTO,
                         imageUri = uri,
                         sourceLabel = "Gallery Photo",
+                        targetDateIso = dateIso,
                     )
                 },
                 onNavigateToMfpAuth = {

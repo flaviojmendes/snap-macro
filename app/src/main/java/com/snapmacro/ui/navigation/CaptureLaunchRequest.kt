@@ -15,4 +15,5 @@ data class CaptureLaunchRequest(
     val sharedImageUri: Uri? = null,
     val sharedImageSourceLabel: String = "Gallery Photo",
     val initialTranscript: String? = null,
+    val targetDateIso: String? = null,
 )

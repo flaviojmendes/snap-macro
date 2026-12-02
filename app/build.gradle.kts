@@ -16,8 +16,8 @@ android {
         applicationId = "com.snapmacro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.6.1"
+        versionCode = 10
+        versionName = "1.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -113,6 +113,7 @@ dependencies {
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.androidx.health.connect)
+    implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)

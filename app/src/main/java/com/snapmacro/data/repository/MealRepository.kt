@@ -2,6 +2,8 @@ package com.snapmacro.data.repository
 
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import com.snapmacro.data.local.FavoriteMealDao
+import com.snapmacro.data.local.FavoriteMealEntity
 import com.snapmacro.data.local.MealLogDao
 import com.snapmacro.data.local.MealLogEntity
 import com.snapmacro.data.local.SettingsStore
@@ -59,6 +61,7 @@ data class RetryAllSummary(
 class MealRepository(
     private val appContext: Context,
     private val mealLogDao: MealLogDao,
+    private val favoriteMealDao: FavoriteMealDao,
     private val mfpRepository: MfpRepository,
     private val settingsStore: SettingsStore,
 ) {
@@ -68,8 +71,93 @@ class MealRepository(
     fun observeTodayMeals(todayIso: String = LocalDate.now().toString()): Flow<List<MealLogEntity>> =
         mealLogDao.observeMealsForDate(todayIso)
 
+    fun observeMealsForDate(dateIso: String): Flow<List<MealLogEntity>> =
+        mealLogDao.observeMealsForDate(dateIso)
+
     fun observePendingMeals(): Flow<List<MealLogEntity>> =
         mealLogDao.observePendingMeals()
+
+    fun observeFavorites(): Flow<List<FavoriteMealEntity>> =
+        favoriteMealDao.observeAll()
+
+    fun observeRecentMeals(limit: Int = 60): Flow<List<MealLogEntity>> =
+        mealLogDao.observeRecentMeals(limit)
+
+    suspend fun toggleFavorite(meal: MealLogEntity): Boolean {
+        val existing = favoriteMealDao.findMatching(meal.mealName, meal.calories)
+        return if (existing != null) {
+            favoriteMealDao.deleteById(existing.id)
+            false
+        } else {
+            favoriteMealDao.insert(
+                FavoriteMealEntity(
+                    mealName = meal.mealName.trim(),
+                    mealSlot = meal.mealSlot,
+                    calories = meal.calories.coerceAtLeast(0),
+                    proteinG = meal.proteinG.coerceAtLeast(0.0),
+                    carbsG = meal.carbsG.coerceAtLeast(0.0),
+                    fatG = meal.fatG.coerceAtLeast(0.0),
+                    notes = meal.notes,
+                    useCount = 1,
+                    lastUsedAtEpochMs = System.currentTimeMillis(),
+                )
+            )
+            true
+        }
+    }
+
+    suspend fun deleteFavorite(favoriteId: Long) {
+        favoriteMealDao.deleteById(favoriteId)
+    }
+
+    suspend fun quickLogFavorite(
+        favorite: FavoriteMealEntity,
+        mealSlot: MealSlot = favorite.resolvedSlot,
+        dateIso: String = LocalDate.now().toString(),
+    ): LogMealOutcome {
+        favoriteMealDao.update(
+            favorite.copy(
+                mealSlot = mealSlot.apiName,
+                useCount = favorite.useCount + 1,
+                lastUsedAtEpochMs = System.currentTimeMillis(),
+            )
+        )
+        val analysis = NutritionAnalysis(
+            mealName = favorite.mealName,
+            mealSlot = mealSlot.apiName,
+            calories = favorite.calories,
+            proteinG = favorite.proteinG,
+            carbsG = favorite.carbsG,
+            fatG = favorite.fatG,
+            notes = favorite.notes.ifBlank { "Logged from Favorites" },
+        )
+        return logAndPersistMeal(
+            analysis = analysis,
+            voiceTranscript = "",
+            dateIso = dateIso,
+        )
+    }
+
+    suspend fun quickLogMealTemplate(
+        meal: MealLogEntity,
+        mealSlot: MealSlot = meal.resolvedSlot,
+        dateIso: String = LocalDate.now().toString(),
+    ): LogMealOutcome {
+        val analysis = NutritionAnalysis(
+            mealName = meal.mealName,
+            mealSlot = mealSlot.apiName,
+            calories = meal.calories,
+            proteinG = meal.proteinG,
+            carbsG = meal.carbsG,
+            fatG = meal.fatG,
+            notes = meal.notes.ifBlank { "Logged again" },
+        )
+        return logAndPersistMeal(
+            analysis = analysis,
+            voiceTranscript = "",
+            dateIso = dateIso,
+        )
+    }
 
     suspend fun logAndPersistMeal(
         analysis: NutritionAnalysis,

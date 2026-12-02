@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalTime
 
 enum class CaptureInputMode {
@@ -82,6 +83,7 @@ sealed interface CapturePhase {
 data class CaptureUiState(
     val phase: CapturePhase = CapturePhase.Ready,
     val inputMode: CaptureInputMode = CaptureInputMode.CAMERA,
+    val targetDateIso: String = LocalDate.now().toString(),
     val importedPhoto: ImportedPhoto? = null,
     val isLoadingPhoto: Boolean = false,
     val selectedMealSlot: MealSlot? = null,
@@ -129,6 +131,11 @@ class CaptureViewModel(
 
     fun selectMealSlot(mealSlot: MealSlot?) {
         _uiState.update { it.copy(selectedMealSlot = mealSlot) }
+    }
+
+    fun setTargetDateIso(dateIso: String?) {
+        val resolved = dateIso?.trim()?.takeIf { it.isNotBlank() } ?: LocalDate.now().toString()
+        _uiState.update { it.copy(targetDateIso = resolved) }
     }
 
     fun setInputMode(mode: CaptureInputMode) {
@@ -455,7 +462,8 @@ class CaptureViewModel(
     }
 
     private suspend fun persistAndSync(analysis: NutritionAnalysis, transcript: String) {
-        when (val outcome = mealRepository.logAndPersistMeal(analysis, transcript)) {
+        val targetDate = _uiState.value.targetDateIso.ifBlank { LocalDate.now().toString() }
+        when (val outcome = mealRepository.logAndPersistMeal(analysis, transcript, dateIso = targetDate)) {
             is LogMealOutcome.Synced -> {
                 _uiState.update {
                     it.copy(phase = CapturePhase.LoggedSuccess(outcome.meal.mealName))

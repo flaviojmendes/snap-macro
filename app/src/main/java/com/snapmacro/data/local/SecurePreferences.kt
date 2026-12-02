@@ -34,6 +34,10 @@ data class AppSettingsState(
     val cachedHcActiveKcal: Int = 0,
     val cachedHcNutritionKcal: Int = 0,
     val cachedHcUpdatedAtMs: Long? = null,
+    val dailyCalorieGoal: Int = DEFAULT_CALORIE_GOAL,
+    val dailyProteinGoalG: Int = DEFAULT_PROTEIN_GOAL_G,
+    val dailyCarbsGoalG: Int = DEFAULT_CARBS_GOAL_G,
+    val dailyFatGoalG: Int = DEFAULT_FAT_GOAL_G,
 ) {
     val activeApiKey: String
         get() = apiKeyFor(aiProvider)
@@ -74,6 +78,10 @@ data class AppSettingsState(
         const val DEFAULT_OPENAI_MODEL = "gpt-6.1-terra"
         const val DEFAULT_SPEECH_LOCALE = "pt-BR"
         const val DEFAULT_MANUAL_DAILY_BURN_KCAL = 2200
+        const val DEFAULT_CALORIE_GOAL = 2000
+        const val DEFAULT_PROTEIN_GOAL_G = 150
+        const val DEFAULT_CARBS_GOAL_G = 200
+        const val DEFAULT_FAT_GOAL_G = 65
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         val MODEL_PRESETS = AiProvider.OPENAI.modelPresets
@@ -106,6 +114,12 @@ interface SettingsStore {
         totalBurnedKcal: Int,
         activeBurnedKcal: Int,
         nutritionKcal: Int,
+    )
+    fun setDailyMacroGoals(
+        calories: Int,
+        proteinG: Int,
+        carbsG: Int,
+        fatG: Int,
     )
 }
 
@@ -246,6 +260,21 @@ class SecurePreferences(context: Context) : SettingsStore {
         refresh()
     }
 
+    override fun setDailyMacroGoals(
+        calories: Int,
+        proteinG: Int,
+        carbsG: Int,
+        fatG: Int,
+    ) {
+        prefs.edit().apply {
+            putInt(KEY_GOAL_CALORIES, calories.coerceIn(500, 10_000))
+            putInt(KEY_GOAL_PROTEIN_G, proteinG.coerceIn(10, 600))
+            putInt(KEY_GOAL_CARBS_G, carbsG.coerceIn(0, 1200))
+            putInt(KEY_GOAL_FAT_G, fatG.coerceIn(10, 400))
+        }.apply()
+        refresh()
+    }
+
     private fun refresh() {
         val state = readState()
         _settingsFlow.value = state
@@ -323,6 +352,10 @@ class SecurePreferences(context: Context) : SettingsStore {
             } else {
                 null
             },
+            dailyCalorieGoal = prefs.getInt(KEY_GOAL_CALORIES, AppSettingsState.DEFAULT_CALORIE_GOAL),
+            dailyProteinGoalG = prefs.getInt(KEY_GOAL_PROTEIN_G, AppSettingsState.DEFAULT_PROTEIN_GOAL_G),
+            dailyCarbsGoalG = prefs.getInt(KEY_GOAL_CARBS_G, AppSettingsState.DEFAULT_CARBS_GOAL_G),
+            dailyFatGoalG = prefs.getInt(KEY_GOAL_FAT_G, AppSettingsState.DEFAULT_FAT_GOAL_G),
         )
     }
 
@@ -374,6 +407,10 @@ class SecurePreferences(context: Context) : SettingsStore {
         private const val KEY_HC_ACTIVE_KCAL = "hc_active_kcal"
         private const val KEY_HC_NUTRITION_KCAL = "hc_nutrition_kcal"
         private const val KEY_HC_UPDATED_AT = "hc_updated_at"
+        private const val KEY_GOAL_CALORIES = "goal_daily_calories"
+        private const val KEY_GOAL_PROTEIN_G = "goal_daily_protein_g"
+        private const val KEY_GOAL_CARBS_G = "goal_daily_carbs_g"
+        private const val KEY_GOAL_FAT_G = "goal_daily_fat_g"
 
         private fun createEncryptedPrefs(context: Context): SharedPreferences {
             val masterKey = MasterKey.Builder(context)

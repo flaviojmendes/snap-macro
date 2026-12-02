@@ -263,6 +263,30 @@ class SettingsViewModel(
         }
     }
 
+    fun saveDailyMacroGoals(
+        caloriesRaw: String,
+        proteinRaw: String,
+        carbsRaw: String,
+        fatRaw: String,
+    ) {
+        val cal = caloriesRaw.trim().toIntOrNull()
+        val p = proteinRaw.trim().toIntOrNull()
+        val c = carbsRaw.trim().toIntOrNull()
+        val f = fatRaw.trim().toIntOrNull()
+        if (cal == null || p == null || c == null || f == null ||
+            cal !in 500..10_000 || p !in 10..600 || c !in 0..1200 || f !in 10..400
+        ) {
+            _transient.update {
+                it.copy(savedNotice = "Enter valid numeric calorie & macro goals.")
+            }
+            return
+        }
+        settingsStore.setDailyMacroGoals(calories = cal, proteinG = p, carbsG = c, fatG = f)
+        _transient.update {
+            it.copy(savedNotice = "Daily goals saved ($cal kcal · P ${p}g · C ${c}g · F ${f}g).")
+        }
+    }
+
     fun setUseHealthConnectBurn(enabled: Boolean) {
         settingsStore.setUseHealthConnectBurn(enabled)
         viewModelScope.launch {

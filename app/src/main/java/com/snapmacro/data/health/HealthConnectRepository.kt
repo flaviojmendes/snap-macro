@@ -94,7 +94,7 @@ class HealthConnectRepository(
         )
         val hasBackground = granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
 
-        val snapshot = if (hasCalories) readTodaySnapshotInternal(client, granted) else null
+        val snapshot = if (hasCalories) readSnapshotInternal(client, granted, LocalDate.now()) else null
         if (snapshot != null) {
             settingsStore.saveHealthConnectSnapshot(
                 dateIso = LocalDate.now().toString(),
@@ -126,20 +126,26 @@ class HealthConnectRepository(
         }
     }
 
-    suspend fun syncTodayFromHealthConnect(): HealthConnectTodaySnapshot? = withContext(Dispatchers.IO) {
+    suspend fun syncTodayFromHealthConnect(): HealthConnectTodaySnapshot? =
+        readSnapshotForDate(LocalDate.now().toString())
+
+    suspend fun readSnapshotForDate(dateIso: String): HealthConnectTodaySnapshot? = withContext(Dispatchers.IO) {
         if (getAvailability() != HealthConnectAvailability.AVAILABLE) return@withContext null
         val client = runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrNull()
             ?: return@withContext null
         val granted = runCatching { client.permissionController.getGrantedPermissions() }
             .getOrDefault(emptySet())
 
-        val snapshot = readTodaySnapshotInternal(client, granted) ?: return@withContext null
-        settingsStore.saveHealthConnectSnapshot(
-            dateIso = LocalDate.now().toString(),
-            totalBurnedKcal = snapshot.totalCaloriesBurned,
-            activeBurnedKcal = snapshot.activeCaloriesBurned,
-            nutritionKcal = snapshot.nutritionCalories,
-        )
+        val targetDate = runCatching { LocalDate.parse(dateIso) }.getOrDefault(LocalDate.now())
+        val snapshot = readSnapshotInternal(client, granted, targetDate) ?: return@withContext null
+        if (targetDate == LocalDate.now()) {
+            settingsStore.saveHealthConnectSnapshot(
+                dateIso = dateIso,
+                totalBurnedKcal = snapshot.totalCaloriesBurned,
+                activeBurnedKcal = snapshot.activeCaloriesBurned,
+                nutritionKcal = snapshot.nutritionCalories,
+            )
+        }
         snapshot
     }
 
@@ -207,9 +213,10 @@ class HealthConnectRepository(
         )
     }
 
-    private suspend fun readTodaySnapshotInternal(
+    private suspend fun readSnapshotInternal(
         client: HealthConnectClient,
         granted: Set<String>,
+        targetDate: LocalDate,
     ): HealthConnectTodaySnapshot? {
         val canReadTotal = granted.contains(
             HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
@@ -223,9 +230,14 @@ class HealthConnectRepository(
         if (!canReadTotal && !canReadActive && !canReadNutrition) return null
 
         val zone = ZoneId.systemDefault()
-        val startOfDay = LocalDate.now(zone).atStartOfDay(zone).toInstant()
-        val now = Instant.now()
-        if (!now.isAfter(startOfDay)) return null
+        val today = LocalDate.now(zone)
+        val startOfDay = targetDate.atStartOfDay(zone).toInstant()
+        val endInstant = if (targetDate.isBefore(today)) {
+            targetDate.plusDays(1).atStartOfDay(zone).toInstant()
+        } else {
+            Instant.now()
+        }
+        if (!endInstant.isAfter(startOfDay)) return null
 
         return runCatching {
             val metrics = buildSet {
@@ -236,7 +248,7 @@ class HealthConnectRepository(
             val result = client.aggregate(
                 AggregateRequest(
                     metrics = metrics,
-                    timeRangeFilter = TimeRangeFilter.between(startOfDay, now),
+                    timeRangeFilter = TimeRangeFilter.between(startOfDay, endInstant),
                 )
             )
             val totalBurn = if (canReadTotal) {

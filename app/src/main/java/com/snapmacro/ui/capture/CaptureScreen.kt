@@ -187,10 +187,11 @@ fun CaptureScreen(
         )
     }
 
-    // Apply incoming launch request (shared photo/text, gallery import, or voice/text shortcut)
+    // Apply incoming launch request (shared photo/text, gallery import, barcode, or voice/text shortcut)
     LaunchedEffect(launchRequest?.nonce) {
         val req = launchRequest ?: return@LaunchedEffect
         onConsumeLaunchRequest(req.nonce)
+        viewModel.setTargetDateIso(req.targetDateIso)
         req.initialTranscript?.let { initialText ->
             voiceController.updateTranscriptManually(initialText)
         }
@@ -376,17 +377,31 @@ fun CaptureScreen(
             }
         }
 
+        val targetDateTag = remember(uiState.targetDateIso) {
+            val today = java.time.LocalDate.now()
+            val target = runCatching { java.time.LocalDate.parse(uiState.targetDateIso) }.getOrNull()
+            when {
+                target == null || target == today -> null
+                target == today.minusDays(1) -> "Yesterday"
+                else -> target.format(
+                    java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault())
+                )
+            }
+        }
+
         // Top bar with Back button, Photo / Barcode / Voice-Text mode switcher, and active AI badge
         CaptureTopBar(
             inputMode = uiState.inputMode,
             hasImportedPhoto = uiState.importedPhoto != null,
             providerLabel = if (uiState.inputMode == CaptureInputMode.BARCODE) {
                 buildList {
+                    targetDateTag?.let { add("Logging to $it") }
                     add("Barcode • Open Food Facts (Free)")
                     uiState.selectedMealSlot?.let { add(it.displayName) }
                 }.joinToString(" • ")
             } else {
                 buildList {
+                    targetDateTag?.let { add("Logging to $it") }
                     add("${uiState.activeProvider.shortName} • ${uiState.activeModel}")
                     uiState.selectedMealSlot?.let { add(it.displayName) }
                     if (uiState.autoLogEnabled) add("Auto-Log")

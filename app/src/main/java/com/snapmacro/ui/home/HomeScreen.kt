@@ -4,8 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,7 +37,10 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -47,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -67,7 +74,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,18 +99,21 @@ import com.snapmacro.ui.theme.BrutalRed
 import com.snapmacro.ui.theme.BrutalSlate
 import com.snapmacro.ui.theme.BrutalUmber
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    onNavigateToCapture: () -> Unit,
-    onNavigateToBarcodeCapture: () -> Unit,
-    onNavigateToVoiceTextCapture: () -> Unit,
-    onImportGalleryPhoto: (Uri) -> Unit,
+    onNavigateToCapture: (targetDateIso: String) -> Unit,
+    onNavigateToBarcodeCapture: (targetDateIso: String) -> Unit,
+    onNavigateToVoiceTextCapture: (targetDateIso: String) -> Unit,
+    onImportGalleryPhoto: (Uri, targetDateIso: String) -> Unit,
     onNavigateToMfpAuth: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
@@ -116,7 +125,7 @@ fun HomeScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { selectedUri ->
         if (selectedUri != null) {
-            onImportGalleryPhoto(selectedUri)
+            onImportGalleryPhoto(selectedUri, state.selectedDateIso)
         }
     }
 
@@ -132,6 +141,16 @@ fun HomeScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshTodayData(force = false)
+    }
+
+    val mealsSectionTitle = remember(state.selectedDateIso) {
+        val today = LocalDate.now()
+        val parsed = runCatching { LocalDate.parse(state.selectedDateIso) }.getOrDefault(today)
+        when (parsed) {
+            today -> "Today's Meals"
+            today.minusDays(1) -> "Yesterday's Meals"
+            else -> "${parsed.format(DateTimeFormatter.ofPattern("MMM d"))} Meals"
+        }
     }
 
     Scaffold(
@@ -159,7 +178,7 @@ fun HomeScreen(
         },
         floatingActionButton = {
             BrutalActionButton(
-                onClick = onNavigateToCapture,
+                onClick = { onNavigateToCapture(state.selectedDateIso) },
                 containerColor = BrutalRed,
                 contentColor = Color.White,
                 borderColor = BrutalInk,
@@ -175,7 +194,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Snap Meal",
+                    text = if (state.isViewingToday) "Snap Meal" else "Log Meal",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -191,15 +210,26 @@ fun HomeScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item {
+                    SevenDayDateStrip(
+                        selectedDateIso = state.selectedDateIso,
+                        onSelectDate = viewModel::selectDate,
+                    )
+                }
+
+                item {
                     TodayDashboardCard(
+                        selectedDateIso = state.selectedDateIso,
                         totals = state.dailyTotals,
+                        goals = state.macroGoals,
+                        showRemainingMode = state.showRemainingMode,
                         balance = state.calorieBalance,
                         activeProvider = state.activeProvider,
                         activeModel = state.activeModel,
+                        onToggleRemaining = viewModel::setShowRemainingMode,
                         onClickAiBadge = onNavigateToSettings,
                         onClickBalance = onNavigateToSettings,
                     )
@@ -207,10 +237,10 @@ fun HomeScreen(
 
                 item {
                     QuickLogDock(
-                        onCameraClick = onNavigateToCapture,
-                        onBarcodeClick = onNavigateToBarcodeCapture,
+                        onCameraClick = { onNavigateToCapture(state.selectedDateIso) },
+                        onBarcodeClick = { onNavigateToBarcodeCapture(state.selectedDateIso) },
                         onGalleryClick = openGallery,
-                        onVoiceTextClick = onNavigateToVoiceTextCapture,
+                        onVoiceTextClick = { onNavigateToVoiceTextCapture(state.selectedDateIso) },
                     )
                 }
 
@@ -261,38 +291,61 @@ fun HomeScreen(
 
                 item {
                     BrutalSectionHeader(
-                        title = "Today's Meals",
+                        title = mealsSectionTitle,
                         subtitle = if (state.todayMeals.isNotEmpty()) "${state.todayMeals.size}" else null,
                         modifier = Modifier.padding(top = 2.dp),
                         trailing = {
-                            BrutalPill(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                borderColor = brutalSubtleBorderColor(),
-                                onClick = if (!state.isSyncingMfp) {
-                                    { viewModel.refreshTodayData(force = true) }
-                                } else {
-                                    null
-                                },
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (state.isSyncingMfp) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(13.dp),
-                                        strokeWidth = 2.dp,
-                                        color = BrutalRed,
-                                    )
-                                } else {
+                                BrutalPill(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    borderColor = brutalSubtleBorderColor(),
+                                    onClick = viewModel::openFavoritesSheet,
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Sync,
-                                        contentDescription = "Sync MyFitnessPal",
-                                        modifier = Modifier.size(15.dp),
-                                        tint = BrutalRed,
+                                        imageVector = Icons.Rounded.Repeat,
+                                        contentDescription = "Quick Repeat",
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "Repeat",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                Text(
-                                    text = if (state.isSyncingMfp) "Syncing" else "Sync",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+
+                                BrutalPill(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    borderColor = brutalSubtleBorderColor(),
+                                    onClick = if (!state.isSyncingMfp) {
+                                        { viewModel.refreshTodayData(force = true) }
+                                    } else {
+                                        null
+                                    },
+                                ) {
+                                    if (state.isSyncingMfp) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(13.dp),
+                                            strokeWidth = 2.dp,
+                                            color = BrutalRed,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sync,
+                                            contentDescription = "Sync MyFitnessPal",
+                                            modifier = Modifier.size(15.dp),
+                                            tint = BrutalRed,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (state.isSyncingMfp) "Syncing" else "Sync",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         },
                     )
@@ -301,8 +354,9 @@ fun HomeScreen(
                 if (state.todayMeals.isEmpty()) {
                     item {
                         EmptyMealsCard(
-                            onCapture = onNavigateToCapture,
-                            onVoiceText = onNavigateToVoiceTextCapture,
+                            isToday = state.isViewingToday,
+                            onCapture = { onNavigateToCapture(state.selectedDateIso) },
+                            onRepeat = viewModel::openFavoritesSheet,
                         )
                     }
                 } else {
@@ -312,9 +366,11 @@ fun HomeScreen(
                     ) { meal ->
                         MealLogItemCard(
                             meal = meal,
+                            isFavorited = state.isFavorited(meal),
                             isRetrying = state.retryingMealId == meal.id,
                             isDeleting = state.deletingMealId == meal.id,
                             onUpdateMealSlot = { slot -> viewModel.updateMealSlot(meal.id, slot) },
+                            onToggleFavorite = { viewModel.toggleFavorite(meal) },
                             onEdit = { viewModel.startEditMeal(meal) },
                             onRetry = { viewModel.retryMeal(meal.id) },
                             onRequestDelete = { viewModel.requestDeleteMeal(meal) },
@@ -323,6 +379,20 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // Quick Repeat / Favorites Sheet
+    if (state.showFavoritesSheet) {
+        FavoritesSheet(
+            targetDateIso = state.selectedDateIso,
+            favorites = state.favorites,
+            recentMeals = state.recentDistinctMeals,
+            isLogging = state.isQuickLogging,
+            onLogFavorite = viewModel::quickLogFavorite,
+            onLogRecent = viewModel::quickLogRecent,
+            onDeleteFavorite = viewModel::deleteFavorite,
+            onDismiss = viewModel::dismissFavoritesSheet,
+        )
     }
 
     // Delete Confirmation Dialog
@@ -394,6 +464,73 @@ fun HomeScreen(
 }
 
 @Composable
+private fun SevenDayDateStrip(
+    selectedDateIso: String,
+    onSelectDate: (String) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    val days = remember(today) {
+        (0L..6L).map { offset -> today.minusDays(offset) }.reversed()
+    }
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(Unit) {
+        scrollState.scrollTo(scrollState.maxValue)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(scrollState),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        days.forEach { date ->
+            val iso = date.toString()
+            val selected = iso == selectedDateIso
+            val isToday = date == today
+            val dayLabel = when {
+                isToday -> "Today"
+                date == today.minusDays(1) -> "Yest"
+                else -> date.format(DateTimeFormatter.ofPattern("EEE"))
+            }
+            val numLabel = date.dayOfMonth.toString()
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) BrutalInk else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) BrutalInk else brutalSubtleBorderColor(),
+                ),
+                onClick = { onSelectDate(iso) },
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = dayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) {
+                            if (isToday) BrutalRed else BrutalSlate
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Text(
+                        text = numLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MfpStatusPill(
     status: MfpSessionStatus,
     onClick: () -> Unit,
@@ -441,26 +578,34 @@ private fun MfpStatusPill(
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 /**
- * Unified Swiss Neo-Brutalist Hero Card:
- * Top Carbon Ink block shows daily calories, weight delta, proportional macro bar, and P/C/F figures.
- * Bottom Paper strip shows Spent / Consumed / Balance ledger (tappable to configure Health Connect).
+ * Unified Swiss Neo-Brutalist Hero Card with Eaten / Left budget toggle.
  */
 @Composable
 private fun TodayDashboardCard(
+    selectedDateIso: String,
     totals: DailyMacroTotals,
+    goals: DailyMacroGoals,
+    showRemainingMode: Boolean,
     balance: CalorieBalanceSummary,
     activeProvider: AiProvider,
     activeModel: String,
+    onToggleRemaining: (Boolean) -> Unit,
     onClickAiBadge: () -> Unit,
     onClickBalance: () -> Unit,
 ) {
-    val dateLabel = remember {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    val dateLabel = remember(selectedDateIso) {
+        val parsed = runCatching { LocalDate.parse(selectedDateIso) }.getOrDefault(LocalDate.now())
+        parsed.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
     }
     val proteinKcal = (totals.proteinG * 4.0).coerceAtLeast(0.0)
     val carbsKcal = (totals.carbsG * 4.0).coerceAtLeast(0.0)
     val fatKcal = (totals.fatG * 9.0).coerceAtLeast(0.0)
     val totalMacroKcal = proteinKcal + carbsKcal + fatKcal
+
+    val remainingCalories = goals.calories - totals.calories
+    val remainingProtein = goals.proteinG - totals.proteinG.roundToInt()
+    val remainingCarbs = goals.carbsG - totals.carbsG.roundToInt()
+    val remainingFat = goals.fatG - totals.fatG.roundToInt()
 
     val heroDeltaColor = when {
         balance.isSurplus -> BrutalRed
@@ -494,11 +639,34 @@ private fun TodayDashboardCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = dateLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = BrutalSlate,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BrutalSlate,
+                    )
+                    // Compact Eaten | Left mode toggle
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF282C2E),
+                    ) {
+                        Row(modifier = Modifier.padding(2.dp)) {
+                            HeroModeChip(
+                                label = "Eaten",
+                                selected = !showRemainingMode,
+                                onClick = { onToggleRemaining(false) },
+                            )
+                            HeroModeChip(
+                                label = "Left",
+                                selected = showRemainingMode,
+                                onClick = { onToggleRemaining(true) },
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "${activeProvider.shortName} · $activeModel",
                     style = MaterialTheme.typography.labelSmall,
@@ -508,7 +676,7 @@ private fun TodayDashboardCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable(onClick = onClickAiBadge)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
 
@@ -517,21 +685,38 @@ private fun TodayDashboardCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val primaryNumber = if (showRemainingMode) {
+                            abs(remainingCalories).toString()
+                        } else {
+                            totals.calories.toString()
+                        }
+                        val primaryUnit = if (showRemainingMode) {
+                            if (remainingCalories >= 0) "kcal left" else "kcal over"
+                        } else {
+                            "kcal"
+                        }
+                        Text(
+                            text = primaryNumber,
+                            style = MaterialTheme.typography.displaySmall,
+                            color = if (showRemainingMode && remainingCalories < 0) BrutalRed else Color.White,
+                        )
+                        Text(
+                            text = primaryUnit,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = BrutalRed,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
                     Text(
-                        text = "${totals.calories}",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = "kcal",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = BrutalRed,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 6.dp),
+                        text = "Goal ${goals.calories} kcal",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BrutalSlate,
                     )
                 }
 
@@ -587,20 +772,38 @@ private fun TodayDashboardCard(
                 }
             }
 
-            // Clean typographic macro figures (zero nested boxes)
+            // Clean typographic macro figures with goal progress
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                HeroMacroFigure(label = "Protein", value = "${totals.proteinG.roundToInt()}g", dotColor = BrutalRed)
-                HeroMacroFigure(label = "Carbs", value = "${totals.carbsG.roundToInt()}g", dotColor = BrutalCanvas)
-                HeroMacroFigure(label = "Fat", value = "${totals.fatG.roundToInt()}g", dotColor = BrutalUmber)
+                HeroMacroFigure(
+                    label = "Protein",
+                    value = if (showRemainingMode) formatRemainingGrams(remainingProtein) else "${totals.proteinG.roundToInt()}g",
+                    goalHint = if (showRemainingMode) "of ${goals.proteinG}g" else "/ ${goals.proteinG}g",
+                    dotColor = BrutalRed,
+                    isOver = showRemainingMode && remainingProtein < 0,
+                )
+                HeroMacroFigure(
+                    label = "Carbs",
+                    value = if (showRemainingMode) formatRemainingGrams(remainingCarbs) else "${totals.carbsG.roundToInt()}g",
+                    goalHint = if (showRemainingMode) "of ${goals.carbsG}g" else "/ ${goals.carbsG}g",
+                    dotColor = BrutalCanvas,
+                    isOver = showRemainingMode && remainingCarbs < 0,
+                )
+                HeroMacroFigure(
+                    label = "Fat",
+                    value = if (showRemainingMode) formatRemainingGrams(remainingFat) else "${totals.fatG.roundToInt()}g",
+                    goalHint = if (showRemainingMode) "of ${goals.fatG}g" else "/ ${goals.fatG}g",
+                    dotColor = BrutalUmber,
+                    isOver = showRemainingMode && remainingFat < 0,
+                )
             }
         }
 
         HorizontalDivider(thickness = 1.5.dp, color = brutalBorderColor())
 
-        // Lower Balance Ledger Strip (tappable to configure Health Connect / manual burn)
+        // Lower Balance Ledger Strip (tappable to configure Health Connect / manual burn / goals)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -640,10 +843,36 @@ private fun TodayDashboardCard(
 }
 
 @Composable
+private fun HeroModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = if (selected) BrutalRed else Color.Transparent,
+        onClick = onClick,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else BrutalSlate,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
+    }
+}
+
+private fun formatRemainingGrams(remaining: Int): String =
+    if (remaining >= 0) "${remaining}g" else "+${abs(remaining)}g"
+
+@Composable
 private fun HeroMacroFigure(
     label: String,
     value: String,
+    goalHint: String,
     dotColor: Color,
+    isOver: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -661,12 +890,23 @@ private fun HeroMacroFigure(
                 color = BrutalSlate,
             )
         }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-        )
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isOver) BrutalRed else Color.White,
+            )
+            Text(
+                text = goalHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = BrutalSlate.copy(alpha = 0.75f),
+                modifier = Modifier.padding(bottom = 1.dp),
+            )
+        }
     }
 }
 
@@ -695,9 +935,6 @@ private fun LedgerStat(
     }
 }
 
-/**
- * Single clean segmented Quick-Log dock (replaces 4 clashing colored cards).
- */
 @Composable
 private fun QuickLogDock(
     onCameraClick: () -> Unit,
@@ -986,8 +1223,9 @@ private fun RetryQueueCard(
 
 @Composable
 private fun EmptyMealsCard(
+    isToday: Boolean,
     onCapture: () -> Unit,
-    onVoiceText: () -> Unit,
+    onRepeat: () -> Unit,
 ) {
     BrutalCard(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -999,12 +1237,12 @@ private fun EmptyMealsCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "No meals logged today yet",
+                text = if (isToday) "No meals logged today yet" else "No meals logged on this day",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Snap a plate, scan a barcode, import a photo, or describe a meal by voice.",
+                text = "Snap a plate, scan a barcode, repeat a favorite, or describe a meal by voice.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1021,24 +1259,22 @@ private fun EmptyMealsCard(
                 ) {
                     Text("Snap Meal", fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = onVoiceText) {
-                    Text("Voice / Text", fontWeight = FontWeight.Bold)
+                TextButton(onClick = onRepeat) {
+                    Text("Quick Repeat", fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
 
-/**
- * Clutter-free Swiss Editorial meal card:
- * Zero nested boxes — clean typographic hierarchy, tap card to edit, borderless Edit & Delete actions.
- */
 @Composable
 private fun MealLogItemCard(
     meal: MealLogEntity,
+    isFavorited: Boolean,
     isRetrying: Boolean,
     isDeleting: Boolean,
     onUpdateMealSlot: (MealSlot) -> Unit,
+    onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onRetry: () -> Unit,
     onRequestDelete: () -> Unit,
@@ -1152,7 +1388,7 @@ private fun MealLogItemCard(
                 )
             }
 
-            // Line 3: Quiet status indicator on left, clean borderless Edit & Delete on right
+            // Line 3: Quiet status indicator on left, borderless Star / Edit / Delete on right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1187,7 +1423,7 @@ private fun MealLogItemCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     if (meal.status != SyncStatus.SYNCED) {
                         TextButton(
@@ -1201,6 +1437,19 @@ private fun MealLogItemCard(
                                 Text("Retry", style = MaterialTheme.typography.labelMedium, color = BrutalRed)
                             }
                         }
+                    }
+
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        enabled = !busy,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorited) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            contentDescription = if (isFavorited) "Remove from Favorites" else "Save to Favorites",
+                            tint = if (isFavorited) BrutalRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
 
                     IconButton(
