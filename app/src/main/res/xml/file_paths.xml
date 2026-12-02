@@ -3,4 +3,7 @@
     <cache-path
         name="updates"
         path="updates/" />
+    <cache-path
+        name="coach_photos"
+        path="coach_photos/" />
 </paths>

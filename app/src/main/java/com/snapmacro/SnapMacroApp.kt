@@ -5,6 +5,7 @@ import com.snapmacro.data.health.HealthConnectRepository
 import com.snapmacro.data.local.SecurePreferences
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.local.SnapMacroDatabase
+import com.snapmacro.data.remote.AiMacroCoachService
 import com.snapmacro.data.remote.AiNutritionRouter
 import com.snapmacro.data.remote.AnthropicNutritionService
 import com.snapmacro.data.remote.AppUpdateManager
@@ -45,6 +46,9 @@ class SnapMacroApp : Application() {
     lateinit var aiNutritionRouter: AiNutritionRouter
         private set
 
+    lateinit var aiMacroCoachService: AiMacroCoachService
+        private set
+
     lateinit var mfpRepository: MfpRepository
         private set
 
@@ -78,6 +82,9 @@ class SnapMacroApp : Application() {
             geminiService = geminiService,
             anthropicService = anthropicService,
             onDeviceService = onDeviceService,
+        )
+        aiMacroCoachService = AiMacroCoachService(
+            httpClient = okHttpClient,
         )
         mfpRepository = MfpRepository(httpClient = okHttpClient)
         mealRepository = MealRepository(

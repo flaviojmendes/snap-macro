@@ -74,6 +74,12 @@ class MealRepository(
     fun observeMealsForDate(dateIso: String): Flow<List<MealLogEntity>> =
         mealLogDao.observeMealsForDate(dateIso)
 
+    fun observeMealsInDateRange(startDateIso: String, endDateIso: String): Flow<List<MealLogEntity>> =
+        mealLogDao.observeMealsInDateRange(startDateIso, endDateIso)
+
+    suspend fun getMealsInDateRangeOnce(startDateIso: String, endDateIso: String): List<MealLogEntity> =
+        mealLogDao.getMealsInDateRangeOnce(startDateIso, endDateIso)
+
     fun observePendingMeals(): Flow<List<MealLogEntity>> =
         mealLogDao.observePendingMeals()
 

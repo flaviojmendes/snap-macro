@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -117,6 +119,8 @@ fun HomeScreen(
     onNavigateToMfpAuth: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToOnboarding: () -> Unit,
+    onNavigateToInsights: () -> Unit,
+    onNavigateToCoach: (targetDateIso: String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
@@ -166,6 +170,13 @@ fun HomeScreen(
                         status = state.sessionStatus,
                         onClick = onNavigateToMfpAuth,
                     )
+                    IconButton(onClick = onNavigateToInsights) {
+                        Icon(
+                            imageVector = Icons.Rounded.BarChart,
+                            contentDescription = "Weekly Insights",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                     IconButton(onClick = onNavigateToSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -232,6 +243,8 @@ fun HomeScreen(
                         onToggleRemaining = viewModel::setShowRemainingMode,
                         onClickAiBadge = onNavigateToSettings,
                         onClickBalance = onNavigateToSettings,
+                        onOpenCoach = { onNavigateToCoach(state.selectedDateIso) },
+                        onOpenInsights = onNavigateToInsights,
                     )
                 }
 
@@ -592,6 +605,8 @@ private fun TodayDashboardCard(
     onToggleRemaining: (Boolean) -> Unit,
     onClickAiBadge: () -> Unit,
     onClickBalance: () -> Unit,
+    onOpenCoach: () -> Unit,
+    onOpenInsights: () -> Unit,
 ) {
     val dateLabel = remember(selectedDateIso) {
         val parsed = runCatching { LocalDate.parse(selectedDateIso) }.getOrDefault(LocalDate.now())
@@ -838,6 +853,68 @@ private fun TodayDashboardCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        HorizontalDivider(thickness = 1.dp, color = brutalSubtleBorderColor())
+
+        // Split Action Ledger Strip: AI Macro Coach + Weekly Insights
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenCoach)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = BrutalRed,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Macro Coach",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+            VerticalDivider(
+                thickness = 1.dp,
+                color = brutalSubtleBorderColor(),
+                modifier = Modifier.fillMaxHeight(),
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenInsights)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BarChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Weekly Trends",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

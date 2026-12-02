@@ -5,10 +5,12 @@ import androidx.glance.appwidget.updateAll
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.domain.model.BurnSource
@@ -32,9 +34,16 @@ enum class HealthConnectAvailability {
 data class HealthConnectStatus(
     val availability: HealthConnectAvailability,
     val hasCaloriePermissions: Boolean = false,
+    val hasWeightPermission: Boolean = false,
     val hasBackgroundPermission: Boolean = false,
     val todayBurnedKcal: Int = 0,
     val todayNutritionKcal: Int = 0,
+)
+
+data class WeightDataPoint(
+    val dateIso: String,
+    val weightKg: Double,
+    val recordedAtEpochMs: Long,
 )
 
 data class HealthConnectTodaySnapshot(
@@ -63,6 +72,7 @@ class HealthConnectRepository(
             HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
             HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
             HealthPermission.getReadPermission(NutritionRecord::class),
+            HealthPermission.getReadPermission(WeightRecord::class),
         )
         runCatching {
             val client = HealthConnectClient.getOrCreate(appContext)
@@ -75,6 +85,10 @@ class HealthConnectRepository(
         }
         return base
     }
+
+    fun weightPermissionsToRequest(): Set<String> = setOf(
+        HealthPermission.getReadPermission(WeightRecord::class),
+    )
 
     suspend fun getStatus(): HealthConnectStatus = withContext(Dispatchers.IO) {
         val availability = getAvailability()
@@ -91,6 +105,9 @@ class HealthConnectRepository(
             HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
         ) || granted.contains(
             HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
+        )
+        val hasWeight = granted.contains(
+            HealthPermission.getReadPermission(WeightRecord::class)
         )
         val hasBackground = granted.contains(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
 
@@ -114,6 +131,7 @@ class HealthConnectRepository(
         HealthConnectStatus(
             availability = availability,
             hasCaloriePermissions = hasCalories,
+            hasWeightPermission = hasWeight,
             hasBackgroundPermission = hasBackground,
             todayBurnedKcal = burned,
             todayNutritionKcal = nutrition,
@@ -147,6 +165,79 @@ class HealthConnectRepository(
             )
         }
         snapshot
+    }
+
+    suspend fun readDailyBurnRange(dates: List<LocalDate>): Map<String, Int> = withContext(Dispatchers.IO) {
+        if (dates.isEmpty() || getAvailability() != HealthConnectAvailability.AVAILABLE) {
+            return@withContext emptyMap()
+        }
+        val client = runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrNull()
+            ?: return@withContext emptyMap()
+        val granted = runCatching { client.permissionController.getGrantedPermissions() }
+            .getOrDefault(emptySet())
+
+        val result = linkedMapOf<String, Int>()
+        val manualBurn = settingsStore.currentSettings().manualDailyBurnKcal.coerceAtLeast(500)
+        val today = LocalDate.now()
+        for (date in dates) {
+            val snap = readSnapshotInternal(client, granted, date) ?: continue
+            val burn = when {
+                snap.totalCaloriesBurned > 0 -> snap.totalCaloriesBurned
+                snap.activeCaloriesBurned > 0 -> {
+                    val fraction = if (date == today) {
+                        (LocalTime.now().toSecondOfDay().toDouble() / 86_400.0).coerceIn(0.05, 1.0)
+                    } else {
+                        1.0
+                    }
+                    (manualBurn * 0.72 * fraction).roundToInt() + snap.activeCaloriesBurned
+                }
+                else -> 0
+            }
+            if (burn > 0) {
+                result[date.toString()] = burn
+            }
+        }
+        result
+    }
+
+    suspend fun readWeightHistory(days: Int = 30): List<WeightDataPoint> = withContext(Dispatchers.IO) {
+        if (getAvailability() != HealthConnectAvailability.AVAILABLE) return@withContext emptyList()
+        val client = runCatching { HealthConnectClient.getOrCreate(appContext) }.getOrNull()
+            ?: return@withContext emptyList()
+        val granted = runCatching { client.permissionController.getGrantedPermissions() }
+            .getOrDefault(emptySet())
+        if (!granted.contains(HealthPermission.getReadPermission(WeightRecord::class))) {
+            return@withContext emptyList()
+        }
+
+        val zone = ZoneId.systemDefault()
+        val start = LocalDate.now(zone).minusDays((days - 1).coerceAtLeast(1).toLong())
+            .atStartOfDay(zone)
+            .toInstant()
+        val end = Instant.now()
+
+        runCatching {
+            val response = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = WeightRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(start, end),
+                )
+            )
+            // Keep the latest weigh-in per calendar day, sorted oldest -> newest
+            response.records
+                .groupBy { it.time.atZone(zone).toLocalDate().toString() }
+                .mapNotNull { (dateIso, recordsForDay) ->
+                    val latest = recordsForDay.maxByOrNull { it.time } ?: return@mapNotNull null
+                    val kg = latest.weight.inKilograms
+                    if (kg <= 0.0) return@mapNotNull null
+                    WeightDataPoint(
+                        dateIso = dateIso,
+                        weightKg = kg,
+                        recordedAtEpochMs = latest.time.toEpochMilli(),
+                    )
+                }
+                .sortedBy { it.dateIso }
+        }.getOrDefault(emptyList())
     }
 
     suspend fun computeTodayBalance(

@@ -22,6 +22,12 @@ interface MealLogDao {
     @Query("SELECT * FROM meal_logs WHERE dateIso = :dateIso ORDER BY createdAtEpochMs DESC")
     suspend fun getMealsForDateOnce(dateIso: String): List<MealLogEntity>
 
+    @Query("SELECT * FROM meal_logs WHERE dateIso BETWEEN :startDateIso AND :endDateIso ORDER BY dateIso ASC, createdAtEpochMs DESC")
+    fun observeMealsInDateRange(startDateIso: String, endDateIso: String): Flow<List<MealLogEntity>>
+
+    @Query("SELECT * FROM meal_logs WHERE dateIso BETWEEN :startDateIso AND :endDateIso ORDER BY dateIso ASC, createdAtEpochMs DESC")
+    suspend fun getMealsInDateRangeOnce(startDateIso: String, endDateIso: String): List<MealLogEntity>
+
     @Query("SELECT * FROM meal_logs ORDER BY createdAtEpochMs DESC LIMIT :limit")
     fun observeRecentMeals(limit: Int = 60): Flow<List<MealLogEntity>>
 

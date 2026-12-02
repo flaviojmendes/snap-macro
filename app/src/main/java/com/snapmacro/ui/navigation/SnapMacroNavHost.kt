@@ -18,12 +18,17 @@ import com.snapmacro.ui.auth.MfpAuthViewModel
 import com.snapmacro.ui.auth.MfpLoginWebViewScreen
 import com.snapmacro.ui.capture.CaptureScreen
 import com.snapmacro.ui.capture.CaptureViewModel
+import com.snapmacro.ui.coach.MacroCoachScreen
+import com.snapmacro.ui.coach.MacroCoachViewModel
 import com.snapmacro.ui.home.HomeScreen
 import com.snapmacro.ui.home.HomeViewModel
+import com.snapmacro.ui.insights.InsightsScreen
+import com.snapmacro.ui.insights.InsightsViewModel
 import com.snapmacro.ui.onboarding.OnboardingScreen
 import com.snapmacro.ui.onboarding.OnboardingViewModel
 import com.snapmacro.ui.settings.SettingsScreen
 import com.snapmacro.ui.settings.SettingsViewModel
+import java.time.LocalDate
 
 object Routes {
     const val ONBOARDING = "onboarding"
@@ -31,6 +36,10 @@ object Routes {
     const val CAPTURE = "capture"
     const val MFP_AUTH = "mfp_auth"
     const val SETTINGS = "settings"
+    const val INSIGHTS = "insights"
+    const val COACH = "coach/{dateIso}"
+
+    fun coachRoute(dateIso: String): String = "coach/$dateIso"
 }
 
 @Composable
@@ -149,6 +158,12 @@ fun SnapMacroNavHost(
                 onNavigateToOnboarding = {
                     navController.navigate(Routes.ONBOARDING) { launchSingleTop = true }
                 },
+                onNavigateToInsights = {
+                    navController.navigate(Routes.INSIGHTS) { launchSingleTop = true }
+                },
+                onNavigateToCoach = { dateIso ->
+                    navController.navigate(Routes.coachRoute(dateIso)) { launchSingleTop = true }
+                },
             )
         }
 
@@ -215,6 +230,41 @@ fun SnapMacroNavHost(
                 },
                 onNavigateToOnboarding = {
                     navController.navigate(Routes.ONBOARDING) { launchSingleTop = true }
+                },
+            )
+        }
+
+        composable(Routes.INSIGHTS) {
+            val vm: InsightsViewModel = viewModel(
+                factory = InsightsViewModel.Factory(
+                    mealRepository = app.mealRepository,
+                    settingsStore = app.settingsStore,
+                    healthConnectRepository = app.healthConnectRepository,
+                )
+            )
+            InsightsScreen(
+                viewModel = vm,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.COACH) { backStackEntry ->
+            val dateIso = backStackEntry.arguments?.getString("dateIso")
+                ?.takeIf { it.isNotBlank() }
+                ?: LocalDate.now().toString()
+            val vm: MacroCoachViewModel = viewModel(
+                factory = MacroCoachViewModel.Factory(
+                    targetDateIso = dateIso,
+                    mealRepository = app.mealRepository,
+                    settingsStore = app.settingsStore,
+                    coachService = app.aiMacroCoachService,
+                )
+            )
+            MacroCoachScreen(
+                viewModel = vm,
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToSettings = {
+                    navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
                 },
             )
         }
