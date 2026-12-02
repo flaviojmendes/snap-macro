@@ -4,20 +4,50 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer camera viewfinder frame -->
+    <!-- Swiss viewfinder corner crop marks (cleanly inside 66dp safe circle) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,36 C30,32.7 32.7,30 36,30 L42,30 L45,26 L63,26 L66,30 L72,30 C75.3,30 78,32.7 78,36 L78,70 C78,73.3 75.3,76 72,76 L36,76 C32.7,76 30,73.3 30,70 Z" />
-    <!-- Inner lens / macro ring -->
+        android:pathData="M32,39 L32,32 L39,32"
+        android:strokeColor="#C2C9C9"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
     <path
-        android:fillColor="#0F766E"
-        android:pathData="M54,40 A14,14 0 1,0 54,68 A14,14 0 1,0 54,40 Z" />
-    <!-- Macro highlight arc -->
+        android:pathData="M69,32 L76,32 L76,39"
+        android:strokeColor="#C2C9C9"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
     <path
-        android:fillColor="#34D399"
-        android:pathData="M54,44 A10,10 0 0,1 64,54 L60,54 A6,6 0 0,0 54,48 Z" />
-    <!-- Center spark -->
+        android:pathData="M32,69 L32,76 L39,76"
+        android:strokeColor="#C2C9C9"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
     <path
-        android:fillColor="#F59E0B"
-        android:pathData="M54,50 A4,4 0 1,0 54,58 A4,4 0 1,0 54,50 Z" />
+        android:pathData="M69,76 L76,76 L76,69"
+        android:strokeColor="#C2C9C9"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+
+    <!-- Paper White Bauhaus bitten plate -->
+    <path
+        android:fillColor="#F6F8F8"
+        android:pathData="M58.52,39.07 A8.5,8.5 0 0,0 69.14,50.08 A17.5,17.5 0 1,1 58.52,39.07 Z" />
+
+    <!-- 3-segment Swiss macro ring: Signal Red (Protein), Carbon Ink (Carbs), Smoked Umber (Fat) -->
+    <path
+        android:fillColor="#E93A3C"
+        android:pathData="M41.94,56.42 A10.6,10.6 0 0,1 60.00,48.00 L55.89,52.11 A4.8,4.8 0 0,0 47.72,55.92 Z" />
+    <path
+        android:fillColor="#17191A"
+        android:pathData="M61.39,49.73 A10.6,10.6 0 0,1 52.13,66.09 L52.33,60.30 A4.8,4.8 0 0,0 56.53,52.89 Z" />
+    <path
+        android:fillColor="#5D4B4E"
+        android:pathData="M49.94,65.79 A10.6,10.6 0 0,1 42.36,58.60 L47.91,56.90 A4.8,4.8 0 0,0 51.34,60.16 Z" />
+
+    <!-- Signal Red focal dot nestled in the bite cutout -->
+    <path
+        android:fillColor="#E93A3C"
+        android:pathData="M63.0,41.2 A4.0,4.0 0 1,0 71.0,41.2 A4.0,4.0 0 1,0 63.0,41.2 Z" />
 </vector>
