@@ -4,17 +4,16 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,16 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -46,14 +42,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,15 +85,13 @@ import com.snapmacro.ui.components.BrutalCard
 import com.snapmacro.ui.components.BrutalPill
 import com.snapmacro.ui.components.BrutalSectionHeader
 import com.snapmacro.ui.components.brutalBorderColor
+import com.snapmacro.ui.components.brutalSubtleBorderColor
 import com.snapmacro.ui.theme.BrutalCanvas
 import com.snapmacro.ui.theme.BrutalInk
-import com.snapmacro.ui.theme.BrutalPaper
 import com.snapmacro.ui.theme.BrutalPositive
 import com.snapmacro.ui.theme.BrutalRed
-import com.snapmacro.ui.theme.BrutalRedSoft
 import com.snapmacro.ui.theme.BrutalSlate
 import com.snapmacro.ui.theme.BrutalUmber
-import com.snapmacro.ui.theme.BrutalUmberSoft
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -151,25 +147,12 @@ fun HomeScreen(
                         status = state.sessionStatus,
                         onClick = onNavigateToMfpAuth,
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(2.dp, brutalBorderColor()),
-                        onClick = onNavigateToSettings,
-                        modifier = Modifier.padding(end = 12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier.size(38.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
                     }
                 },
             )
@@ -179,10 +162,10 @@ fun HomeScreen(
                 onClick = onNavigateToCapture,
                 containerColor = BrutalRed,
                 contentColor = Color.White,
-                borderColor = brutalBorderColor(),
+                borderColor = BrutalInk,
                 shadowColor = BrutalInk,
                 cornerRadius = 14.dp,
-                shadowOffset = 4.dp,
+                shadowOffset = 3.dp,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             ) {
                 Icon(
@@ -192,9 +175,9 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "SNAP MEAL",
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.6.sp,
+                    text = "Snap Meal",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         },
@@ -208,28 +191,22 @@ fun HomeScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
-                    DailyMacroSummaryCard(
+                    TodayDashboardCard(
                         totals = state.dailyTotals,
-                        mealCount = state.todayMeals.size,
+                        balance = state.calorieBalance,
                         activeProvider = state.activeProvider,
                         activeModel = state.activeModel,
                         onClickAiBadge = onNavigateToSettings,
+                        onClickBalance = onNavigateToSettings,
                     )
                 }
 
                 item {
-                    CalorieBalanceCard(
-                        balance = state.calorieBalance,
-                        onClickConfigure = onNavigateToSettings,
-                    )
-                }
-
-                item {
-                    QuickLogShortcutRow(
+                    QuickLogDock(
                         onCameraClick = onNavigateToCapture,
                         onBarcodeClick = onNavigateToBarcodeCapture,
                         onGalleryClick = openGallery,
@@ -284,11 +261,13 @@ fun HomeScreen(
 
                 item {
                     BrutalSectionHeader(
-                        title = "Today's Meals (${state.todayMeals.size})",
-                        modifier = Modifier.padding(top = 4.dp),
+                        title = "Today's Meals",
+                        subtitle = if (state.todayMeals.isNotEmpty()) "${state.todayMeals.size}" else null,
+                        modifier = Modifier.padding(top = 2.dp),
                         trailing = {
                             BrutalPill(
                                 containerColor = MaterialTheme.colorScheme.surface,
+                                borderColor = brutalSubtleBorderColor(),
                                 onClick = if (!state.isSyncingMfp) {
                                     { viewModel.refreshTodayData(force = true) }
                                 } else {
@@ -305,14 +284,13 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Sync,
                                         contentDescription = "Sync MyFitnessPal",
-                                        modifier = Modifier.size(14.dp),
+                                        modifier = Modifier.size(15.dp),
                                         tint = BrutalRed,
                                     )
                                 }
                                 Text(
-                                    text = if (state.isSyncingMfp) "SYNCING" else "SYNC MFP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
+                                    text = if (state.isSyncingMfp) "Syncing" else "Sync",
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -353,23 +331,22 @@ fun HomeScreen(
         AlertDialog(
             onDismissRequest = viewModel::cancelDeleteMeal,
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             title = {
                 Text(
-                    text = "DELETE MEAL?",
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.4.sp,
+                    text = "Delete meal?",
+                    fontWeight = FontWeight.ExtraBold,
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "\"${mealToDelete.mealName}\" (${mealToDelete.calories} kcal • ${mealToDelete.mealSlot})",
-                        fontWeight = FontWeight.Bold,
+                        text = "${mealToDelete.mealName} (${mealToDelete.calories} kcal · ${mealToDelete.mealSlot})",
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = if (isSynced) {
-                            "This will remove the meal from both BiteLog and your MyFitnessPal diary so it won't come back on sync."
+                            "This will also remove it from your MyFitnessPal diary so it stays deleted on sync."
                         } else {
                             "This will permanently remove this unsynced meal from BiteLog."
                         },
@@ -383,15 +360,17 @@ fun HomeScreen(
                     onClick = viewModel::confirmDeleteMeal,
                     containerColor = BrutalRed,
                     contentColor = Color.White,
+                    borderColor = BrutalInk,
+                    shadowColor = BrutalInk,
                     shadowOffset = 2.dp,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    Text("DELETE", fontWeight = FontWeight.Black)
+                    Text("Delete", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelDeleteMeal) {
-                    Text("CANCEL", fontWeight = FontWeight.Bold)
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
                 }
             },
         )
@@ -424,36 +403,36 @@ private fun MfpStatusPill(
             MaterialTheme.colorScheme.surface,
             BrutalPositive,
             MaterialTheme.colorScheme.onSurface,
-            "MFP LIVE",
+            "MFP",
         )
         MfpConnectionState.EXPIRED -> Quad(
             BrutalRed,
             Color.White,
             Color.White,
-            "MFP EXPIRED",
+            "MFP Expired",
         )
         MfpConnectionState.NOT_CONNECTED -> Quad(
             BrutalUmber,
             BrutalCanvas,
             Color.White,
-            "CONNECT MFP",
+            "Connect MFP",
         )
     }
 
     BrutalPill(
         containerColor = bgColor,
+        borderColor = if (status.state == MfpConnectionState.CONNECTED) brutalSubtleBorderColor() else BrutalInk,
         onClick = onClick,
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(7.dp)
                 .clip(CircleShape)
                 .background(dotColor),
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Black,
+            style = MaterialTheme.typography.labelMedium,
             color = textColor,
         )
     }
@@ -461,97 +440,124 @@ private fun MfpStatusPill(
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
+/**
+ * Unified Swiss Neo-Brutalist Hero Card:
+ * Top Carbon Ink block shows daily calories, weight delta, proportional macro bar, and P/C/F figures.
+ * Bottom Paper strip shows Spent / Consumed / Balance ledger (tappable to configure Health Connect).
+ */
 @Composable
-private fun DailyMacroSummaryCard(
+private fun TodayDashboardCard(
     totals: DailyMacroTotals,
-    mealCount: Int,
+    balance: CalorieBalanceSummary,
     activeProvider: AiProvider,
     activeModel: String,
     onClickAiBadge: () -> Unit,
+    onClickBalance: () -> Unit,
 ) {
     val dateLabel = remember {
-        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date()).uppercase()
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
     }
     val proteinKcal = (totals.proteinG * 4.0).coerceAtLeast(0.0)
     val carbsKcal = (totals.carbsG * 4.0).coerceAtLeast(0.0)
     val fatKcal = (totals.fatG * 9.0).coerceAtLeast(0.0)
     val totalMacroKcal = proteinKcal + carbsKcal + fatKcal
 
+    val heroDeltaColor = when {
+        balance.isSurplus -> BrutalRed
+        else -> BrutalCanvas
+    }
+    val stripNetColor = when {
+        balance.isDeficit -> BrutalPositive
+        balance.isSurplus -> BrutalRed
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
     BrutalCard(
-        containerColor = BrutalInk,
-        borderColor = BrutalInk,
-        shadowColor = BrutalRed,
-        cornerRadius = 14.dp,
-        shadowOffset = 5.dp,
-        contentPadding = PaddingValues(18.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        borderColor = brutalBorderColor(),
+        shadowColor = BrutalInk,
+        cornerRadius = 16.dp,
+        borderWidth = 1.5.dp,
+        shadowOffset = 4.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Upper Carbon Ink hero block
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(BrutalInk)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "TODAY • $dateLabel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrutalSlate,
-                        letterSpacing = 1.sp,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "${totals.calories}",
-                            style = MaterialTheme.typography.displaySmall,
-                            color = BrutalPaper,
-                            fontWeight = FontWeight.Black,
-                        )
-                        Text(
-                            text = "KCAL",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = BrutalRed,
-                            fontWeight = FontWeight.Black,
-                            modifier = Modifier.padding(bottom = 5.dp),
-                        )
-                    }
-                }
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BrutalSlate,
+                )
+                Text(
+                    text = "${activeProvider.shortName} · $activeModel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BrutalSlate,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onClickAiBadge)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = BrutalUmber,
-                        border = BorderStroke(1.5.dp, BrutalCanvas.copy(alpha = 0.6f)),
-                        onClick = onClickAiBadge,
-                    ) {
-                        Text(
-                            text = "${activeProvider.shortName.uppercase()} • $activeModel",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
                     Text(
-                        text = if (mealCount == 1) "1 ENTRY" else "$mealCount ENTRIES",
+                        text = "${totals.calories}",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "kcal",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = BrutalRed,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = balance.formattedKgDelta(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black,
+                        color = heroDeltaColor,
+                    )
+                    Text(
+                        text = balance.weeklyPaceLabel(),
                         style = MaterialTheme.typography.labelSmall,
                         color = BrutalSlate,
                     )
                 }
             }
 
-            // Crisp Neo-Brutalist 3-segment macro bar
+            // Crisp 6dp flat segmented macro bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .border(1.5.dp, BrutalCanvas.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                    .background(Color(0xFF282B2D)),
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF2B2F31)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (totalMacroKcal > 0.0) {
                     if (proteinKcal > 0.0) {
@@ -581,286 +587,212 @@ private fun DailyMacroSummaryCard(
                 }
             }
 
+            // Clean typographic macro figures (zero nested boxes)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                HeroMacroTile(
-                    label = "PROTEIN",
-                    value = "${totals.proteinG.roundToInt()}g",
-                    accentColor = BrutalRed,
-                    modifier = Modifier.weight(1f),
-                )
-                HeroMacroTile(
-                    label = "CARBS",
-                    value = "${totals.carbsG.roundToInt()}g",
-                    accentColor = BrutalCanvas,
-                    modifier = Modifier.weight(1f),
-                )
-                HeroMacroTile(
-                    label = "FAT",
-                    value = "${totals.fatG.roundToInt()}g",
-                    accentColor = BrutalUmber,
-                    modifier = Modifier.weight(1f),
-                )
+                HeroMacroFigure(label = "Protein", value = "${totals.proteinG.roundToInt()}g", dotColor = BrutalRed)
+                HeroMacroFigure(label = "Carbs", value = "${totals.carbsG.roundToInt()}g", dotColor = BrutalCanvas)
+                HeroMacroFigure(label = "Fat", value = "${totals.fatG.roundToInt()}g", dotColor = BrutalUmber)
             }
         }
-    }
-}
 
-@Composable
-private fun HeroMacroTile(
-    label: String,
-    value: String,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = Color(0xFF222526),
-        border = BorderStroke(1.5.dp, BrutalCanvas.copy(alpha = 0.3f)),
-    ) {
+        HorizontalDivider(thickness = 1.5.dp, color = brutalBorderColor())
+
+        // Lower Balance Ledger Strip (tappable to configure Health Connect / manual burn)
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClickBalance)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(accentColor),
+                LedgerStat(
+                    label = "Spent",
+                    value = "${balance.caloriesSpent}",
+                    valueColor = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BrutalSlate,
+                LedgerStat(
+                    label = "Eaten",
+                    value = "${balance.caloriesConsumed}",
+                    valueColor = MaterialTheme.colorScheme.onSurface,
+                )
+                LedgerStat(
+                    label = "Net",
+                    value = balance.formattedNetKcal(),
+                    valueColor = stripNetColor,
+                    alignment = Alignment.End,
                 )
             }
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                fontWeight = FontWeight.Black,
+                text = "${balance.statusHeadline()} · ${balance.burnSource.label}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
 @Composable
-private fun CalorieBalanceCard(
-    balance: CalorieBalanceSummary,
-    onClickConfigure: () -> Unit,
-) {
-    val deltaColor = when {
-        balance.isDeficit -> BrutalPositive
-        balance.isSurplus -> BrutalRed
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-
-    BrutalCard(
-        containerColor = MaterialTheme.colorScheme.surface,
-        onClick = onClickConfigure,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "TODAY'S WEIGHT DELTA",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                BrutalPill(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    borderWidth = 1.dp,
-                ) {
-                    Text(
-                        text = balance.burnSource.label.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column {
-                    Text(
-                        text = balance.formattedKgDelta(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black,
-                        color = deltaColor,
-                    )
-                    Text(
-                        text = "${balance.statusHeadline()} • ${balance.weeklyPaceLabel()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (balance.isSurplus) BrutalRedSoft else MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.5.dp, brutalBorderColor()),
-                ) {
-                    Text(
-                        text = balance.formattedNetKcal(),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Black,
-                        color = deltaColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BalanceMetricBox(
-                    label = "SPENT",
-                    value = "${balance.caloriesSpent} kcal",
-                    accentColor = BrutalUmber,
-                    modifier = Modifier.weight(1f),
-                )
-                BalanceMetricBox(
-                    label = "CONSUMED",
-                    value = "${balance.caloriesConsumed} kcal",
-                    accentColor = BrutalRed,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BalanceMetricBox(
+private fun HeroMacroFigure(
     label: String,
     value: String,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
+    dotColor: Color,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        border = BorderStroke(1.5.dp, brutalBorderColor()),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(dotColor),
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black,
-                color = accentColor,
+                color = BrutalSlate,
             )
         }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+        )
     }
 }
 
 @Composable
-private fun QuickLogShortcutRow(
+private fun LedgerStat(
+    label: String,
+    value: String,
+    valueColor: Color,
+    alignment: Alignment.Horizontal = Alignment.Start,
+) {
+    Column(
+        horizontalAlignment = alignment,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = valueColor,
+        )
+    }
+}
+
+/**
+ * Single clean segmented Quick-Log dock (replaces 4 clashing colored cards).
+ */
+@Composable
+private fun QuickLogDock(
     onCameraClick: () -> Unit,
     onBarcodeClick: () -> Unit,
     onGalleryClick: () -> Unit,
     onVoiceTextClick: () -> Unit,
 ) {
-    val dark = isSystemInDarkTheme()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    BrutalCard(
+        containerColor = MaterialTheme.colorScheme.surface,
+        borderColor = brutalBorderColor(),
+        cornerRadius = 14.dp,
+        shadowOffset = 0.dp,
+        contentPadding = PaddingValues(0.dp),
     ) {
-        QuickLogShortcutTile(
-            icon = Icons.Rounded.CameraAlt,
-            label = "CAMERA",
-            containerColor = BrutalRed,
-            contentColor = Color.White,
-            onClick = onCameraClick,
-            modifier = Modifier.weight(1f),
-        )
-        QuickLogShortcutTile(
-            icon = Icons.Rounded.QrCodeScanner,
-            label = "BARCODE",
-            containerColor = if (dark) BrutalCanvas else BrutalInk,
-            contentColor = if (dark) BrutalInk else Color.White,
-            onClick = onBarcodeClick,
-            modifier = Modifier.weight(1f),
-        )
-        QuickLogShortcutTile(
-            icon = Icons.Rounded.PhotoLibrary,
-            label = "GALLERY",
-            containerColor = BrutalUmber,
-            contentColor = Color.White,
-            onClick = onGalleryClick,
-            modifier = Modifier.weight(1f),
-        )
-        QuickLogShortcutTile(
-            icon = Icons.Rounded.Mic,
-            label = "VOICE",
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            onClick = onVoiceTextClick,
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DockActionItem(
+                icon = Icons.Rounded.CameraAlt,
+                label = "Camera",
+                iconTint = BrutalRed,
+                onClick = onCameraClick,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalDivider(
+                thickness = 1.dp,
+                color = brutalSubtleBorderColor(),
+                modifier = Modifier.fillMaxHeight().padding(vertical = 10.dp),
+            )
+            DockActionItem(
+                icon = Icons.Rounded.QrCodeScanner,
+                label = "Barcode",
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                onClick = onBarcodeClick,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalDivider(
+                thickness = 1.dp,
+                color = brutalSubtleBorderColor(),
+                modifier = Modifier.fillMaxHeight().padding(vertical = 10.dp),
+            )
+            DockActionItem(
+                icon = Icons.Rounded.PhotoLibrary,
+                label = "Gallery",
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                onClick = onGalleryClick,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalDivider(
+                thickness = 1.dp,
+                color = brutalSubtleBorderColor(),
+                modifier = Modifier.fillMaxHeight().padding(vertical = 10.dp),
+            )
+            DockActionItem(
+                icon = Icons.Rounded.Mic,
+                label = "Voice",
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                onClick = onVoiceTextClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
 @Composable
-private fun QuickLogShortcutTile(
+private fun DockActionItem(
     icon: ImageVector,
     label: String,
-    containerColor: Color,
-    contentColor: Color,
+    iconTint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BrutalCard(
-        modifier = modifier,
-        containerColor = containerColor,
-        cornerRadius = 10.dp,
-        shadowOffset = 3.dp,
-        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
-        onClick = onClick,
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = iconTint,
+            modifier = Modifier.size(21.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -890,16 +822,16 @@ private fun SetupChecklistCard(
                         imageVector = Icons.Rounded.Key,
                         contentDescription = null,
                         tint = BrutalRed,
+                        modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "FINISH QUICK SETUP",
+                        text = "Finish Quick Setup",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.5.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
                 TextButton(onClick = onOpenSetupGuide) {
-                    Text("GUIDE", fontWeight = FontWeight.Black)
+                    Text("Guide", fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -913,15 +845,14 @@ private fun SetupChecklistCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (hasAiKey) "AI key configured ($providerName)" else "Add $providerName or Gemini/OpenAI/Claude key",
+                    text = if (hasAiKey) "AI configured ($providerName)" else "Add $providerName or Gemini/OpenAI/Claude key",
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (hasAiKey) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (hasAiKey) "DONE" else "SETUP",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
+                    text = if (hasAiKey) "Done" else "Setup",
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (hasAiKey) BrutalPositive else BrutalRed,
                 )
             }
@@ -942,9 +873,8 @@ private fun SetupChecklistCard(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (mfpConnected) "DONE" else "CONNECT",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
+                    text = if (mfpConnected) "Done" else "Connect",
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (mfpConnected) BrutalPositive else BrutalRed,
                 )
             }
@@ -963,15 +893,14 @@ private fun StatusAlertCard(
         containerColor = if (showReloginAction) {
             MaterialTheme.colorScheme.errorContainer
         } else {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.surface
         },
-        shadowOffset = 3.dp,
-        contentPadding = PaddingValues(14.dp),
+        borderColor = if (showReloginAction) BrutalRed else brutalBorderColor(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Row(
@@ -980,11 +909,11 @@ private fun StatusAlertCard(
         ) {
             if (showReloginAction) {
                 TextButton(onClick = onRelogin) {
-                    Text("SIGN IN TO MFP", fontWeight = FontWeight.Black, color = BrutalRed)
+                    Text("Sign in to MFP", fontWeight = FontWeight.Bold, color = BrutalRed)
                 }
             }
             TextButton(onClick = onDismiss) {
-                Text("DISMISS", fontWeight = FontWeight.Bold)
+                Text("Dismiss")
             }
         }
     }
@@ -1000,6 +929,7 @@ private fun RetryQueueCard(
 ) {
     BrutalCard(
         containerColor = MaterialTheme.colorScheme.errorContainer,
+        borderColor = BrutalRed,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -1010,11 +940,11 @@ private fun RetryQueueCard(
                     imageVector = Icons.Rounded.WarningAmber,
                     contentDescription = null,
                     tint = BrutalRed,
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = "$pendingCount meal(s) waiting to sync to MyFitnessPal",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1023,12 +953,14 @@ private fun RetryQueueCard(
                     enabled = !isRetrying,
                     containerColor = BrutalRed,
                     contentColor = Color.White,
+                    borderColor = BrutalInk,
+                    shadowColor = BrutalInk,
                     shadowOffset = 2.dp,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                 ) {
                     if (isRetrying) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(14.dp),
                             strokeWidth = 2.dp,
                             color = Color.White,
                         )
@@ -1040,17 +972,11 @@ private fun RetryQueueCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("RETRY ALL", fontWeight = FontWeight.Black)
+                    Text("Retry All", style = MaterialTheme.typography.labelMedium)
                 }
                 if (sessionExpired) {
-                    BrutalActionButton(
-                        onClick = onOpenAuth,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowOffset = 2.dp,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
-                    ) {
-                        Text("REFRESH MFP", fontWeight = FontWeight.Black)
+                    TextButton(onClick = onOpenAuth) {
+                        Text("Refresh MFP Login", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1072,56 +998,41 @@ private fun EmptyMealsCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(BrutalRed)
-                    .border(2.dp, brutalBorderColor(), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CameraAlt,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
             Text(
-                text = "NO MEALS LOGGED YET",
+                text = "No meals logged today yet",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Snap a plate, scan a barcode, pick from your gallery, or log by voice — everything stays synced with MyFitnessPal.",
+                text = "Snap a plate, scan a barcode, import a photo, or describe a meal by voice.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BrutalActionButton(
                     onClick = onCapture,
                     containerColor = BrutalRed,
                     contentColor = Color.White,
-                    shadowOffset = 3.dp,
+                    borderColor = BrutalInk,
+                    shadowColor = BrutalInk,
+                    shadowOffset = 2.dp,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    Text("SNAP MEAL", fontWeight = FontWeight.Black)
+                    Text("Snap Meal", fontWeight = FontWeight.Bold)
                 }
-                BrutalActionButton(
-                    onClick = onVoiceText,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shadowOffset = 3.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Text("VOICE / TEXT", fontWeight = FontWeight.Black)
+                TextButton(onClick = onVoiceText) {
+                    Text("Voice / Text", fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
 
+/**
+ * Clutter-free Swiss Editorial meal card:
+ * Zero nested boxes — clean typographic hierarchy, tap card to edit, borderless Edit & Delete actions.
+ */
 @Composable
 private fun MealLogItemCard(
     meal: MealLogEntity,
@@ -1140,174 +1051,95 @@ private fun MealLogItemCard(
 
     BrutalCard(
         containerColor = MaterialTheme.colorScheme.surface,
-        shadowOffset = 3.dp,
-        contentPadding = PaddingValues(14.dp),
+        borderColor = if (meal.status == SyncStatus.FAILED) BrutalRed else brutalSubtleBorderColor(),
+        cornerRadius = 14.dp,
+        borderWidth = 1.25.dp,
+        shadowOffset = 0.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         onClick = if (!busy) onEdit else null,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Line 1: Meal name + bold calories
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = BrutalUmber,
-                            border = BorderStroke(1.5.dp, brutalBorderColor()),
-                            modifier = if (canQuickSwitchSlot) {
-                                Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(enabled = !busy) { slotMenuExpanded = true }
-                            } else {
-                                Modifier
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(
-                                    start = 8.dp,
-                                    end = if (canQuickSwitchSlot) 4.dp else 8.dp,
-                                    top = 3.dp,
-                                    bottom = 3.dp,
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = meal.mealSlot.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
-                                )
-                                if (canQuickSwitchSlot) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.ArrowDropDown,
-                                        contentDescription = "Change meal slot",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        if (canQuickSwitchSlot) {
-                            DropdownMenu(
-                                expanded = slotMenuExpanded,
-                                onDismissRequest = { slotMenuExpanded = false },
-                            ) {
-                                MealSlot.entries.forEach { slot ->
-                                    DropdownMenuItem(
-                                        text = { Text(slot.displayName, fontWeight = FontWeight.SemiBold) },
-                                        onClick = {
-                                            slotMenuExpanded = false
-                                            onUpdateMealSlot(slot)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = timeString,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    SyncStatusChip(status = meal.status)
-                }
-
-                // Crisp Edit & Delete action buttons (40dp tactile touch targets)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.5.dp, brutalBorderColor()),
-                        onClick = onEdit,
-                        enabled = !busy,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(34.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit meal",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(17.dp),
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        border = BorderStroke(1.5.dp, brutalBorderColor()),
-                        onClick = onRequestDelete,
-                        enabled = !busy,
-                    ) {
-                        Box(
-                            modifier = Modifier.size(34.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isDeleting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(15.dp),
-                                    strokeWidth = 2.dp,
-                                    color = BrutalRed,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete meal",
-                                    tint = BrutalRed,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
                 Text(
                     text = meal.mealName,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = BrutalRed,
-                    border = BorderStroke(1.5.dp, brutalBorderColor()),
-                ) {
-                    Text(
-                        text = "${meal.calories} kcal",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    )
-                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "${meal.calories} kcal",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MacroChip(label = "P", value = "${meal.proteinG.roundToInt()}g", dotColor = BrutalRed)
-                MacroChip(label = "C", value = "${meal.carbsG.roundToInt()}g", dotColor = BrutalUmber)
-                MacroChip(label = "F", value = "${meal.fatG.roundToInt()}g", dotColor = BrutalInk)
+            // Line 2: Slot · time · macros
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = if (canQuickSwitchSlot) {
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable(enabled = !busy) { slotMenuExpanded = true }
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Text(
+                            text = meal.mealSlot,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BrutalRed,
+                        )
+                        if (canQuickSwitchSlot) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = "Change meal slot",
+                                tint = BrutalRed,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+
+                    if (canQuickSwitchSlot) {
+                        DropdownMenu(
+                            expanded = slotMenuExpanded,
+                            onDismissRequest = { slotMenuExpanded = false },
+                        ) {
+                            MealSlot.entries.forEach { slot ->
+                                DropdownMenuItem(
+                                    text = { Text(slot.displayName) },
+                                    onClick = {
+                                        slotMenuExpanded = false
+                                        onUpdateMealSlot(slot)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "· $timeString · P ${meal.proteinG.roundToInt()}g · C ${meal.carbsG.roundToInt()}g · F ${meal.fatG.roundToInt()}g",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             if (meal.voiceTranscript.isNotBlank()) {
@@ -1315,112 +1147,97 @@ private fun MealLogItemCard(
                     text = "\"${meal.voiceTranscript}\"",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else if (meal.notes.isNotBlank()) {
-                Text(
-                    text = meal.notes,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            if (meal.status != SyncStatus.SYNCED) {
+            // Line 3: Quiet status indicator on left, clean borderless Edit & Delete on right
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Text(
-                        text = meal.errorMessage ?: "Pending MyFitnessPal sync",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrutalRed,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    val (dotColor, statusText) = when (meal.status) {
+                        SyncStatus.SYNCED -> BrutalPositive to "Synced to MFP"
+                        SyncStatus.QUEUED -> BrutalUmber to (meal.errorMessage ?: "Queued for MFP")
+                        SyncStatus.FAILED -> BrutalRed to (meal.errorMessage ?: "Sync failed")
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BrutalActionButton(
-                        onClick = onRetry,
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (meal.status == SyncStatus.FAILED) BrutalRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (meal.status != SyncStatus.SYNCED) {
+                        TextButton(
+                            onClick = onRetry,
+                            enabled = !busy,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) {
+                            if (isRetrying) {
+                                CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Retry", style = MaterialTheme.typography.labelMedium, color = BrutalRed)
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onEdit,
                         enabled = !busy,
-                        containerColor = BrutalInk,
-                        contentColor = Color.White,
-                        shadowOffset = 2.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.size(34.dp),
                     ) {
-                        if (isRetrying) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit meal",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onRequestDelete,
+                        enabled = !busy,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        if (isDeleting) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White,
+                                color = BrutalRed,
                             )
                         } else {
-                            Text("RETRY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete meal",
+                                tint = BrutalRed.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MacroChip(
-    label: String,
-    value: String,
-    dotColor: Color,
-) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, brutalBorderColor().copy(alpha = 0.6f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(dotColor),
-            )
-            Text(
-                text = "$label $value",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SyncStatusChip(status: SyncStatus) {
-    val (icon, tint, label) = when (status) {
-        SyncStatus.SYNCED -> Triple(Icons.Rounded.CheckCircle, BrutalPositive, "SYNCED")
-        SyncStatus.QUEUED -> Triple(Icons.Rounded.Schedule, BrutalUmber, "QUEUED")
-        SyncStatus.FAILED -> Triple(Icons.Rounded.ErrorOutline, BrutalRed, "FAILED")
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Black,
-            color = tint,
-        )
     }
 }

@@ -137,11 +137,11 @@ class SnapMacroWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BITELOG",
+                    text = "BiteLog",
                     style = TextStyle(
                         color = ColorProvider(Color(0xFFC2C9C9)),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
                     ),
                 )
                 Text(
@@ -162,10 +162,10 @@ class SnapMacroWidget : GlanceAppWidget() {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "SNAP",
+                    text = "Snap",
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )
@@ -192,7 +192,7 @@ class SnapMacroWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BITELOG",
+                    text = "BiteLog",
                     style = TextStyle(
                         color = ColorProvider(Color(0xFFE93A3C)),
                         fontSize = 12.sp,
@@ -259,10 +259,10 @@ class SnapMacroWidget : GlanceAppWidget() {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "QUICK SNAP MEAL",
+                    text = "Quick Snap Meal",
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )

@@ -25,9 +25,10 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -81,44 +82,34 @@ fun EditMealSheet(
             ) {
                 Column {
                     Text(
-                        text = "EDIT MEAL",
+                        text = "Edit Meal",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                     if (draft.isSyncedToMfp) {
                         Text(
-                            text = "Changes will also sync to MyFitnessPal",
+                            text = "Changes will sync to MyFitnessPal",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.5.dp, brutalBorderColor()),
+                TextButton(
                     onClick = onRequestDelete,
                     enabled = !draft.isSaving,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete meal",
-                            tint = BrutalRed,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "DELETE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            color = BrutalRed,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete meal",
+                        tint = BrutalRed,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Delete",
+                        fontWeight = FontWeight.Bold,
+                        color = BrutalRed,
+                    )
                 }
             }
 
@@ -133,10 +124,9 @@ fun EditMealSheet(
             )
 
             Text(
-                text = "MEAL OF THE DAY",
-                style = MaterialTheme.typography.labelSmall,
+                text = "Meal of the Day",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                letterSpacing = 0.8.sp,
             )
 
             FlowRow(
@@ -250,23 +240,25 @@ fun EditMealSheet(
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrutalActionButton(
+                OutlinedButton(
                     onClick = onDismiss,
                     enabled = !draft.isSaving,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("CANCEL", fontWeight = FontWeight.Black)
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
                 }
                 BrutalActionButton(
                     onClick = onSave,
                     enabled = !draft.isSaving,
                     containerColor = BrutalRed,
                     contentColor = Color.White,
+                    borderColor = BrutalInk,
                     shadowColor = BrutalInk,
-                    modifier = Modifier.weight(1.8f),
+                    shadowOffset = 2.dp,
+                    modifier = Modifier.weight(1.7f),
                 ) {
                     if (draft.isSaving) {
                         CircularProgressIndicator(
@@ -275,11 +267,11 @@ fun EditMealSheet(
                             color = Color.White,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("SAVING...", fontWeight = FontWeight.Black)
+                        Text("Saving...", fontWeight = FontWeight.Bold)
                     } else {
                         Text(
-                            text = if (draft.isSyncedToMfp) "SAVE & SYNC MFP" else "SAVE CHANGES",
-                            fontWeight = FontWeight.Black,
+                            text = if (draft.isSyncedToMfp) "Save & Sync" else "Save Changes",
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }

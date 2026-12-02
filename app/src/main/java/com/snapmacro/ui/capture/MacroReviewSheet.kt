@@ -291,17 +291,17 @@ fun MacroReviewSheet(
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrutalActionButton(
+                OutlinedButton(
                     onClick = onDismiss,
                     enabled = !review.isSubmitting,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = if (review.barcodeContext != null) "RESCAN" else "RETAKE",
-                        fontWeight = FontWeight.Black,
+                        text = if (review.barcodeContext != null) "Rescan" else "Retake",
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 BrutalActionButton(
@@ -309,8 +309,10 @@ fun MacroReviewSheet(
                     enabled = !review.isSubmitting,
                     containerColor = BrutalRed,
                     contentColor = Color.White,
+                    borderColor = BrutalInk,
                     shadowColor = BrutalInk,
-                    modifier = Modifier.weight(1.9f),
+                    shadowOffset = 2.dp,
+                    modifier = Modifier.weight(1.8f),
                 ) {
                     if (review.isSubmitting) {
                         CircularProgressIndicator(
@@ -319,9 +321,9 @@ fun MacroReviewSheet(
                             color = Color.White,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("LOGGING...", fontWeight = FontWeight.Black)
+                        Text("Logging...", fontWeight = FontWeight.Bold)
                     } else {
-                        Text("LOG TO MYFITNESSPAL", fontWeight = FontWeight.Black)
+                        Text("Log to MyFitnessPal", fontWeight = FontWeight.Bold)
                     }
                 }
             }

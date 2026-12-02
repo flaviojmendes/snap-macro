@@ -382,9 +382,9 @@ private fun WelcomeStep() {
                 }
             }
             Text(
-                text = "WELCOME TO BITELOG",
+                text = "Welcome to BiteLog",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
             )
             Text(

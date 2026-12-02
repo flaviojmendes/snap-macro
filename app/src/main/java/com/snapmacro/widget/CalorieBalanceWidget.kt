@@ -127,11 +127,11 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BITELOG • ${summary.burnSource.label.uppercase()}",
+                    text = "BiteLog · ${summary.burnSource.label}",
                     style = TextStyle(
                         color = ColorProvider(Color(0xFFC2C9C9)),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                     ),
                 )
                 Text(
@@ -191,7 +191,7 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BITELOG BALANCE",
+                    text = "BiteLog Balance",
                     style = TextStyle(
                         color = ColorProvider(Color(0xFFE93A3C)),
                         fontSize = 12.sp,
@@ -200,7 +200,7 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Text(
-                    text = summary.burnSource.label.uppercase(),
+                    text = summary.burnSource.label,
                     style = TextStyle(
                         color = ColorProvider(Color(0xFFC2C9C9)),
                         fontSize = 10.sp,
@@ -267,21 +267,21 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BalanceStatPill(
-                    label = "SPENT",
+                    label = "Spent",
                     value = "${summary.caloriesSpent}",
                     accent = Color(0xFFD3DADA),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 BalanceStatPill(
-                    label = "EATEN",
+                    label = "Eaten",
                     value = "${summary.caloriesConsumed}",
                     accent = Color(0xFFE93A3C),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 BalanceStatPill(
-                    label = "NET",
+                    label = "Net",
                     value = summary.formattedNetKcal().removeSuffix(" kcal"),
                     accent = accent,
                     modifier = GlanceModifier.defaultWeight(),

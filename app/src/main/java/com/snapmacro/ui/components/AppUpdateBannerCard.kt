@@ -110,7 +110,7 @@ fun AppUpdateBannerCard(
     BrutalCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.primaryContainer,
-        shadowOffset = 3.dp,
+        shadowOffset = 0.dp,
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
