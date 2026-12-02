@@ -124,6 +124,9 @@ fun SnapMacroNavHost(
                 onNavigateToCapture = {
                     openCapture(mode = CaptureStartMode.CAMERA)
                 },
+                onNavigateToBarcodeCapture = {
+                    openCapture(mode = CaptureStartMode.BARCODE)
+                },
                 onNavigateToVoiceTextCapture = {
                     openCapture(mode = CaptureStartMode.VOICE_TEXT)
                 },
@@ -150,6 +153,7 @@ fun SnapMacroNavHost(
             val vm: CaptureViewModel = viewModel(
                 factory = CaptureViewModel.Factory(
                     aiRouter = app.aiNutritionRouter,
+                    openFoodFactsService = app.openFoodFactsService,
                     mealRepository = app.mealRepository,
                     settingsStore = app.settingsStore,
                 )

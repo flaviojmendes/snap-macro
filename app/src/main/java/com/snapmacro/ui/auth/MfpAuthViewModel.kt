@@ -85,6 +85,7 @@ class MfpAuthViewModel(
         }
         viewModelScope.launch {
             mealRepository.retryAllPending()
+            mealRepository.syncTodayFromMfp()
         }
     }
 

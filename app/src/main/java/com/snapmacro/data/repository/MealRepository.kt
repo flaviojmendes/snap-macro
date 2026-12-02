@@ -14,12 +14,27 @@ import com.snapmacro.domain.model.NutritionAnalysis
 import com.snapmacro.widget.CalorieBalanceWidget
 import com.snapmacro.widget.SnapMacroWidget
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import kotlin.math.abs
 
 sealed interface LogMealOutcome {
     data class Synced(val meal: MealLogEntity) : LogMealOutcome
     data class SessionExpired(val meal: MealLogEntity, val reason: String) : LogMealOutcome
     data class QueuedForRetry(val meal: MealLogEntity, val reason: String) : LogMealOutcome
+}
+
+sealed interface MfpDiarySyncOutcome {
+    data class Synced(
+        val importedCount: Int,
+        val updatedCount: Int,
+        val removedCount: Int,
+        val totalRemoteCount: Int,
+    ) : MfpDiarySyncOutcome
+    data object NotConnected : MfpDiarySyncOutcome
+    data class SessionExpired(val reason: String) : MfpDiarySyncOutcome
+    data class Failed(val reason: String) : MfpDiarySyncOutcome
 }
 
 data class RetryAllSummary(
@@ -35,6 +50,8 @@ class MealRepository(
     private val mfpRepository: MfpRepository,
     private val settingsStore: SettingsStore,
 ) {
+
+    private val mfpDiarySyncMutex = Mutex()
 
     fun observeTodayMeals(todayIso: String = LocalDate.now().toString()): Flow<List<MealLogEntity>> =
         mealLogDao.observeMealsForDate(todayIso)
@@ -150,6 +167,143 @@ class MealRepository(
         }
     }
 
+    /**
+     * Pulls today's food diary from MyFitnessPal and reconciles it into the local Room database
+     * so meals logged directly in MyFitnessPal appear in BiteLog's Home screen and widgets.
+     */
+    suspend fun syncTodayFromMfp(
+        dateIso: String = LocalDate.now().toString(),
+        refreshWidgets: Boolean = true,
+    ): MfpDiarySyncOutcome = mfpDiarySyncMutex.withLock {
+        val settings = settingsStore.currentSettings()
+        if (settings.mfpCookies.isBlank()) {
+            return@withLock MfpDiarySyncOutcome.NotConnected
+        }
+
+        return@withLock try {
+            val diary = mfpRepository.fetchDiaryForDate(
+                dateIso = dateIso,
+                cookies = settings.mfpCookies,
+                userAgent = settings.mfpUserAgent,
+            )
+
+            val localMeals = mealLogDao.getMealsForDateOnce(dateIso)
+            val matchedLocalIds = mutableSetOf<Long>()
+            var importedCount = 0
+            var updatedCount = 0
+            val baseEpochMs = System.currentTimeMillis()
+
+            diary.entries.forEachIndexed { index, remote ->
+                val exactMatch = localMeals.firstOrNull { local ->
+                    local.id !in matchedLocalIds &&
+                        !local.mfpDiaryEntryId.isNullOrBlank() &&
+                        local.mfpDiaryEntryId == remote.entryId
+                }
+                val fallbackMatch = if (exactMatch == null) {
+                    localMeals.firstOrNull { local ->
+                        local.id !in matchedLocalIds &&
+                            local.status == SyncStatus.SYNCED &&
+                            local.mfpDiaryEntryId.isNullOrBlank() &&
+                            (
+                                (!remote.foodId.isNullOrBlank() &&
+                                    local.mfpFoodId == remote.foodId &&
+                                    local.mealSlot.equals(remote.mealSlot, ignoreCase = true)) ||
+                                    (local.mealName.equals(remote.description, ignoreCase = true) &&
+                                        local.mealSlot.equals(remote.mealSlot, ignoreCase = true) &&
+                                        local.calories == remote.calories)
+                                )
+                    }
+                } else {
+                    null
+                }
+
+                val matched = exactMatch ?: fallbackMatch
+                if (matched != null) {
+                    matchedLocalIds.add(matched.id)
+                    val changed = matched.mealName != remote.description ||
+                        !matched.mealSlot.equals(remote.mealSlot, ignoreCase = true) ||
+                        matched.calories != remote.calories ||
+                        abs(matched.proteinG - remote.proteinG) > 0.05 ||
+                        abs(matched.carbsG - remote.carbsG) > 0.05 ||
+                        abs(matched.fatG - remote.fatG) > 0.05 ||
+                        matched.mfpDiaryEntryId != remote.entryId ||
+                        (matched.mfpFoodId.isNullOrBlank() && !remote.foodId.isNullOrBlank()) ||
+                        matched.status != SyncStatus.SYNCED
+
+                    if (changed) {
+                        mealLogDao.update(
+                            matched.copy(
+                                mealName = remote.description,
+                                mealSlot = remote.mealSlot,
+                                calories = remote.calories,
+                                proteinG = remote.proteinG,
+                                carbsG = remote.carbsG,
+                                fatG = remote.fatG,
+                                status = SyncStatus.SYNCED,
+                                mfpDiaryEntryId = remote.entryId,
+                                mfpFoodId = remote.foodId ?: matched.mfpFoodId,
+                                errorMessage = null,
+                            )
+                        )
+                        updatedCount++
+                    }
+                } else {
+                    mealLogDao.insert(
+                        MealLogEntity(
+                            mealName = remote.description,
+                            mealSlot = remote.mealSlot,
+                            calories = remote.calories,
+                            proteinG = remote.proteinG,
+                            carbsG = remote.carbsG,
+                            fatG = remote.fatG,
+                            notes = remote.servingDescription,
+                            voiceTranscript = "",
+                            dateIso = dateIso,
+                            createdAtEpochMs = baseEpochMs - index,
+                            status = SyncStatus.SYNCED,
+                            mfpFoodId = remote.foodId,
+                            mfpDiaryEntryId = remote.entryId,
+                            errorMessage = null,
+                        )
+                    )
+                    importedCount++
+                }
+            }
+
+            var removedCount = 0
+            if (diary.isAuthoritativeFoodList) {
+                for (local in localMeals) {
+                    if (local.status == SyncStatus.SYNCED &&
+                        !local.mfpDiaryEntryId.isNullOrBlank() &&
+                        local.id !in matchedLocalIds
+                    ) {
+                        mealLogDao.deleteById(local.id)
+                        removedCount++
+                    }
+                }
+            }
+
+            settingsStore.saveMfpDiarySyncSuccess(dateIso)
+            settingsStore.markMfpSessionValid(
+                "Synced ${diary.entries.size} item(s) from MyFitnessPal"
+            )
+            if (refreshWidgets) {
+                refreshWidgetSafely()
+            }
+            MfpDiarySyncOutcome.Synced(
+                importedCount = importedCount,
+                updatedCount = updatedCount,
+                removedCount = removedCount,
+                totalRemoteCount = diary.entries.size,
+            )
+        } catch (ex: MfpSessionExpiredException) {
+            settingsStore.markMfpSessionExpired(ex.message)
+            MfpDiarySyncOutcome.SessionExpired(ex.message ?: "MyFitnessPal session expired.")
+        } catch (ex: Exception) {
+            MfpDiarySyncOutcome.Failed(ex.message ?: "Unable to sync MyFitnessPal diary.")
+        }
+    }
+
     private suspend fun syncEntityToMfp(entity: MealLogEntity): LogMealOutcome {
         val settings = settingsStore.currentSettings()
         return try {
@@ -195,6 +349,10 @@ class MealRepository(
             refreshWidgetSafely()
             LogMealOutcome.QueuedForRetry(failedEntity, ex.message ?: "Unable to sync with MyFitnessPal.")
         }
+    }
+
+    suspend fun refreshAllWidgets() {
+        refreshWidgetSafely()
     }
 
     private suspend fun refreshWidgetSafely() {

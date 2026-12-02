@@ -45,6 +45,7 @@ import com.snapmacro.domain.model.BurnSource
 import com.snapmacro.domain.model.CalorieBalanceSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 
 class CalorieBalanceWidget : GlanceAppWidget() {
@@ -73,10 +74,20 @@ class CalorieBalanceWidget : GlanceAppWidget() {
     private suspend fun loadTodayBalance(context: Context): CalorieBalanceSummary =
         withContext(Dispatchers.IO) {
             runCatching {
+                val todayIso = LocalDate.now().toString()
                 val app = context.applicationContext as? SnapMacroApp
+                // Pull latest meals from MyFitnessPal before aggregating today's consumed calories
+                runCatching {
+                    withTimeoutOrNull(6_000L) {
+                        app?.mealRepository?.syncTodayFromMfp(
+                            dateIso = todayIso,
+                            refreshWidgets = false,
+                        )
+                    }
+                }
                 val dao = app?.database?.mealLogDao()
                     ?: SnapMacroDatabase.getInstance(context).mealLogDao()
-                val localConsumed = dao.getMealsForDateOnce(LocalDate.now().toString())
+                val localConsumed = dao.getMealsForDateOnce(todayIso)
                     .sumOf { it.calories }
                 val hcRepo = app?.healthConnectRepository
                     ?: HealthConnectRepository(
@@ -330,6 +341,7 @@ class RefreshCalorieBalanceAction : ActionCallback {
         parameters: ActionParameters,
     ) {
         CalorieBalanceWidget().updateAll(context)
+        runCatching { SnapMacroWidget().updateAll(context) }
     }
 }
 

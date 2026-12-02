@@ -328,4 +328,203 @@ class MfpRepositoryTest {
         assertTrue(MfpProtocol.hasRealMfpSessionCookie("__Secure-next-auth.session-token=tok123; path=/"))
         assertTrue(MfpProtocol.hasRealMfpSessionCookie("foo=bar; _mfp_session=legacy123"))
     }
+
+    @Test
+    fun `fetchDiaryForDate parses food entries with servings multiplier avoids double-counting diary_meal and keeps uncovered meal summaries`() = runTest {
+        webServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"access_token":"bearer-diary-1","user_id":"user-77"}"""),
+        )
+        apiServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody(
+                    """
+                    {
+                      "items": [
+                        {
+                          "id": "entry-1",
+                          "type": "food_entry",
+                          "date": "2026-12-02",
+                          "meal_name": "Breakfast",
+                          "servings": 1.0,
+                          "serving_size": { "value": 1.0, "unit": "bowl", "nutrition_multiplier": 1.0 },
+                          "food": { "id": "f1", "description": "Oatmeal", "brand_name": "Quaker" },
+                          "nutritional_contents": {
+                            "energy": { "unit": "calories", "value": 320 },
+                            "protein": 11.0,
+                            "carbohydrates": 54.0,
+                            "fat": 6.5
+                          }
+                        },
+                        {
+                          "id": "entry-2",
+                          "type": "food_entry",
+                          "date": "2026-12-02",
+                          "meal_name": "Lunch",
+                          "servings": 2.0,
+                          "serving_size": { "value": 100.0, "unit": "g", "nutrition_multiplier": 1.0 },
+                          "food": {
+                            "id": "f2",
+                            "description": "Grilled Chicken",
+                            "brand_name": "Generic",
+                            "nutritional_contents": {
+                              "energy": { "unit": "calories", "value": 165 },
+                              "protein": 31.0,
+                              "carbohydrates": 0.0,
+                              "fat": 3.6
+                            }
+                          }
+                        },
+                        {
+                          "id": "meal-breakfast",
+                          "type": "diary_meal",
+                          "date": "2026-12-02",
+                          "diary_meal": "Breakfast",
+                          "nutritional_contents": {
+                            "energy": { "unit": "calories", "value": 320 },
+                            "protein": 11.0,
+                            "carbohydrates": 54.0,
+                            "fat": 6.5
+                          }
+                        },
+                        {
+                          "id": "meal-snacks-quickadd",
+                          "type": "diary_meal",
+                          "date": "2026-12-02",
+                          "diary_meal": "Snacks",
+                          "nutritional_contents": {
+                            "energy": { "unit": "calories", "value": 150 },
+                            "protein": 10.0,
+                            "carbohydrates": 15.0,
+                            "fat": 5.0
+                          }
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val diary = repository.fetchDiaryForDate("2026-12-02", validCookies, customUserAgent)
+
+        assertTrue(diary.isAuthoritativeFoodList)
+        assertEquals(3, diary.entries.size)
+
+        val oatmeal = diary.entries[0]
+        assertEquals("entry-1", oatmeal.entryId)
+        assertEquals("Oatmeal (Quaker)", oatmeal.description)
+        assertEquals("Breakfast", oatmeal.mealSlot)
+        assertEquals(320, oatmeal.calories)
+        assertEquals(11.0, oatmeal.proteinG, 0.01)
+
+        val chicken = diary.entries[1]
+        assertEquals("entry-2", chicken.entryId)
+        assertEquals("Grilled Chicken", chicken.description)
+        assertEquals("Lunch", chicken.mealSlot)
+        assertEquals(330, chicken.calories)
+        assertEquals(62.0, chicken.proteinG, 0.01)
+
+        val snackSummary = diary.entries[2]
+        assertEquals("Snacks", snackSummary.mealSlot)
+        assertEquals(150, snackSummary.calories)
+
+        assertEquals(800, diary.entries.sumOf { it.calories })
+
+        val req = apiServer.takeRequest()
+        assertEquals("GET", req.method)
+        assertTrue(req.path!!.startsWith("/v2/diary?entry_date=2026-12-02"))
+        assertEquals("Bearer bearer-diary-1", req.getHeader("Authorization"))
+        assertEquals("user-77", req.getHeader("mfp-user-id"))
+    }
+
+    @Test
+    fun `fetchDiaryForDate falls back on 400 and batch-hydrates missing food nutrition`() = runTest {
+        webServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"access_token":"bearer-fb","user_id":"user-88"}"""),
+        )
+        // First URL rejected with 400
+        apiServer.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_fields"}"""))
+        // Second URL succeeds with food_entry missing inline nutritional_contents
+        apiServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody(
+                    """
+                    {
+                      "items": [
+                        {
+                          "id": "entry-hydrate-1",
+                          "type": "food_entry",
+                          "date": "2026-12-02",
+                          "meal_name": "Dinner",
+                          "servings": 1.5,
+                          "serving_size": { "value": 1.0, "unit": "cup", "nutrition_multiplier": 1.0 },
+                          "food": { "id": "food-hydrate-42", "description": "Brown Rice" }
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        // Batch /v2/foods?ids=food-hydrate-42 supplies nutrition
+        apiServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody(
+                    """
+                    {
+                      "items": [
+                        {
+                          "id": "food-hydrate-42",
+                          "nutritional_contents": {
+                            "energy": { "unit": "kilojoules", "value": 836.8 },
+                            "protein": 5.0,
+                            "carbohydrates": 44.0,
+                            "fat": 1.8
+                          }
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val diary = repository.fetchDiaryForDate("2026-12-02", validCookies, customUserAgent)
+        assertEquals(1, diary.entries.size)
+        val rice = diary.entries[0]
+        assertEquals("Brown Rice", rice.description)
+        assertEquals("Dinner", rice.mealSlot)
+        // 836.8 kJ / 4.184 = 200 kcal * 1.5 servings = 300 kcal
+        assertEquals(300, rice.calories)
+        assertEquals(7.5, rice.proteinG, 0.01)
+        assertEquals(66.0, rice.carbsG, 0.01)
+
+        apiServer.takeRequest() // first 400
+        val secondReq = apiServer.takeRequest()
+        assertEquals("/v2/diary?entry_date=2026-12-02&types=food_entry", secondReq.path)
+        val foodsReq = apiServer.takeRequest()
+        assertEquals("/v2/foods?ids=food-hydrate-42", foodsReq.path)
+    }
+
+    @Test(expected = MfpSessionExpiredException::class)
+    fun `fetchDiaryForDate throws MfpSessionExpiredException on 401`() = runTest {
+        webServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"access_token":"tok","user_id":"u1"}"""),
+        )
+        apiServer.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"unauthorized"}"""))
+
+        repository.fetchDiaryForDate("2026-12-02", validCookies, customUserAgent)
+    }
 }

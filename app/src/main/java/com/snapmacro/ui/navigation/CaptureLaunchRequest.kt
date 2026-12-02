@@ -5,6 +5,7 @@ import android.net.Uri
 enum class CaptureStartMode {
     CAMERA,
     IMPORTED_PHOTO,
+    BARCODE,
     VOICE_TEXT,
 }
 

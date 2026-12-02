@@ -12,6 +12,7 @@ import com.snapmacro.data.remote.GeminiNutritionService
 import com.snapmacro.data.remote.MfpRepository
 import com.snapmacro.data.remote.OnDeviceNutritionService
 import com.snapmacro.data.remote.OpenAiNutritionService
+import com.snapmacro.data.remote.OpenFoodFactsService
 import com.snapmacro.data.repository.MealRepository
 import okhttp3.OkHttpClient
 import java.io.File
@@ -55,6 +56,9 @@ class SnapMacroApp : Application() {
     lateinit var healthConnectRepository: HealthConnectRepository
         private set
 
+    lateinit var openFoodFactsService: OpenFoodFactsService
+        private set
+
     override fun onCreate() {
         super.onCreate()
         settingsStore = SecurePreferences(this)
@@ -90,5 +94,6 @@ class SnapMacroApp : Application() {
             appContext = this,
             settingsStore = settingsStore,
         )
+        openFoodFactsService = OpenFoodFactsService(httpClient = okHttpClient)
     }
 }

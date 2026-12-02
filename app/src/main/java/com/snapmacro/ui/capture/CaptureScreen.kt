@@ -51,10 +51,15 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -193,6 +198,9 @@ fun CaptureScreen(
             req.sharedImageUri != null -> {
                 importPhotoUri(req.sharedImageUri, req.sharedImageSourceLabel)
             }
+            req.mode == CaptureStartMode.BARCODE -> {
+                viewModel.setInputMode(CaptureInputMode.BARCODE)
+            }
             req.mode == CaptureStartMode.VOICE_TEXT -> {
                 viewModel.setInputMode(CaptureInputMode.VOICE_TEXT)
             }
@@ -202,9 +210,11 @@ fun CaptureScreen(
         }
     }
 
-    // Only auto-request camera permission when actually entering Camera mode
+    // Only auto-request camera permission when actually entering Camera or Barcode mode
     LaunchedEffect(uiState.inputMode, launchRequest?.nonce) {
-        val pendingNonCamera = launchRequest != null && launchRequest.mode != CaptureStartMode.CAMERA
+        val pendingNonCamera = launchRequest != null &&
+            launchRequest.mode != CaptureStartMode.CAMERA &&
+            launchRequest.mode != CaptureStartMode.BARCODE
         if (!pendingNonCamera && uiState.inputMode == CaptureInputMode.CAMERA) {
             val missing = buildList {
                 if (!hasCameraPermission) add(Manifest.permission.CAMERA)
@@ -212,6 +222,10 @@ fun CaptureScreen(
             }
             if (missing.isNotEmpty()) {
                 permissionLauncher.launch(missing.toTypedArray())
+            }
+        } else if (!pendingNonCamera && uiState.inputMode == CaptureInputMode.BARCODE) {
+            if (!hasCameraPermission) {
+                permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
             }
         }
     }
@@ -227,9 +241,17 @@ fun CaptureScreen(
     }
 
     var showEditNoteDialog by remember { mutableStateOf(false) }
+    var showManualBarcodeDialog by remember { mutableStateOf(false) }
+    var torchEnabled by remember { mutableStateOf(false) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var isTakingPicture by remember { mutableStateOf(false) }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    LaunchedEffect(uiState.inputMode) {
+        if (uiState.inputMode != CaptureInputMode.BARCODE) {
+            torchEnabled = false
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -296,6 +318,28 @@ fun CaptureScreen(
                 }
             }
 
+            CaptureInputMode.BARCODE -> {
+                if (hasCameraPermission) {
+                    BarcodeScannerView(
+                        lifecycleOwner = lifecycleOwner,
+                        scanningEnabled = uiState.phase is CapturePhase.Ready && !showManualBarcodeDialog,
+                        torchEnabled = torchEnabled,
+                        onBarcodeDetected = { code -> viewModel.lookupBarcode(code) },
+                        onError = { viewModel.reportCameraError(it) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    PermissionPlaceholder(
+                        onRequestPermissions = {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                        },
+                        onPickFromGallery = ::openGalleryPicker,
+                        onUseVoiceText = { viewModel.setInputMode(CaptureInputMode.VOICE_TEXT) },
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
+
             CaptureInputMode.VOICE_TEXT -> {
                 VoiceTextCaptureBody(
                     selectedMealSlot = uiState.selectedMealSlot,
@@ -332,23 +376,101 @@ fun CaptureScreen(
             }
         }
 
-        // Top bar with Back button, Photo / Voice-Text mode switcher, and active AI badge
+        // Top bar with Back button, Photo / Barcode / Voice-Text mode switcher, and active AI badge
         CaptureTopBar(
             inputMode = uiState.inputMode,
             hasImportedPhoto = uiState.importedPhoto != null,
-            providerLabel = buildList {
-                add("${uiState.activeProvider.shortName} • ${uiState.activeModel}")
-                uiState.selectedMealSlot?.let { add(it.displayName) }
-                if (uiState.autoLogEnabled) add("Auto-Log")
-            }.joinToString(" • "),
+            providerLabel = if (uiState.inputMode == CaptureInputMode.BARCODE) {
+                buildList {
+                    add("Barcode • Open Food Facts (Free)")
+                    uiState.selectedMealSlot?.let { add(it.displayName) }
+                }.joinToString(" • ")
+            } else {
+                buildList {
+                    add("${uiState.activeProvider.shortName} • ${uiState.activeModel}")
+                    uiState.selectedMealSlot?.let { add(it.displayName) }
+                    if (uiState.autoLogEnabled) add("Auto-Log")
+                }.joinToString(" • ")
+            },
             onBack = {
                 voiceController.stopListening()
                 onNavigateBack()
             },
             onSelectPhotoMode = { viewModel.setInputMode(CaptureInputMode.CAMERA) },
+            onSelectBarcodeMode = {
+                voiceController.stopListening()
+                viewModel.setInputMode(CaptureInputMode.BARCODE)
+            },
             onSelectVoiceTextMode = { viewModel.setInputMode(CaptureInputMode.VOICE_TEXT) },
             modifier = Modifier.align(Alignment.TopCenter),
         )
+
+        // Bottom controls for Barcode mode
+        if (uiState.inputMode == CaptureInputMode.BARCODE) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                MealSlotSelectorBar(
+                    selectedSlot = uiState.selectedMealSlot,
+                    enabled = uiState.phase is CapturePhase.Ready,
+                    onSelect = viewModel::selectMealSlot,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = { torchEnabled = !torchEnabled },
+                        enabled = hasCameraPermission && uiState.phase is CapturePhase.Ready,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = if (torchEnabled) Color(0xFF34D399) else Color.White,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (torchEnabled) "Flash On" else "Flash")
+                    }
+
+                    Button(
+                        onClick = { showManualBarcodeDialog = true },
+                        enabled = uiState.phase is CapturePhase.Ready,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White.copy(alpha = 0.2f),
+                            contentColor = Color.White,
+                        ),
+                        modifier = Modifier.weight(1.3f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Keyboard,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Type Barcode")
+                    }
+                }
+            }
+        }
 
         // Bottom controls for Camera & Imported Photo modes
         if (uiState.inputMode == CaptureInputMode.CAMERA || uiState.inputMode == CaptureInputMode.IMPORTED_PHOTO) {
@@ -576,6 +698,34 @@ fun CaptureScreen(
                     subtitle = subtitle,
                 )
             }
+            is CapturePhase.LookingUpBarcode -> {
+                BusyOverlay(
+                    title = "Looking up product...",
+                    subtitle = "Checking Open Food Facts for barcode ${phase.barcode}",
+                )
+            }
+            is CapturePhase.BarcodeNotFound -> {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissToReady,
+                    title = { Text("Product Not Found") },
+                    text = {
+                        Text(
+                            "Barcode ${phase.barcode} wasn't found in Open Food Facts. " +
+                                "You can snap a photo of the Nutrition Facts label instead!"
+                        )
+                    },
+                    confirmButton = {
+                        Button(onClick = viewModel::switchToCameraFromNotFound) {
+                            Text("Snap Label Photo")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::dismissToReady) {
+                            Text("Scan Again")
+                        }
+                    },
+                )
+            }
             is CapturePhase.LoggingAuto -> {
                 BusyOverlay(
                     title = "Logging to MyFitnessPal...",
@@ -586,6 +736,7 @@ fun CaptureScreen(
                 MacroReviewSheet(
                     review = phase,
                     onUpdateField = viewModel::updateReviewField,
+                    onUpdateBarcodeServing = viewModel::updateBarcodeServing,
                     onSubmit = viewModel::confirmAndLogReview,
                     onDismiss = viewModel::dismissToReady,
                 )
@@ -658,6 +809,41 @@ fun CaptureScreen(
         }
     }
 
+    if (showManualBarcodeDialog) {
+        var barcodeDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showManualBarcodeDialog = false },
+            title = { Text("Enter Barcode") },
+            text = {
+                OutlinedTextField(
+                    value = barcodeDraft,
+                    onValueChange = { barcodeDraft = it },
+                    label = { Text("EAN / UPC digits") },
+                    placeholder = { Text("e.g. 3017624010701") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = barcodeDraft.trim().length >= 4,
+                    onClick = {
+                        showManualBarcodeDialog = false
+                        viewModel.lookupBarcode(barcodeDraft)
+                    },
+                ) {
+                    Text("Look Up")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showManualBarcodeDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
     if (showEditNoteDialog) {
         var draft by remember(voiceState.combinedTranscript) {
             mutableStateOf(voiceState.combinedTranscript)
@@ -700,9 +886,12 @@ private fun CaptureTopBar(
     providerLabel: String,
     onBack: () -> Unit,
     onSelectPhotoMode: () -> Unit,
+    onSelectBarcodeMode: () -> Unit,
     onSelectVoiceTextMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isPhotoMode = inputMode == CaptureInputMode.CAMERA || inputMode == CaptureInputMode.IMPORTED_PHOTO
+    val isBarcodeMode = inputMode == CaptureInputMode.BARCODE
     val isVoiceText = inputMode == CaptureInputMode.VOICE_TEXT
     Column(
         modifier = modifier
@@ -735,7 +924,7 @@ private fun CaptureTopBar(
                 )
             }
 
-            // Segmented mode toggle: Photo (Camera/Gallery) vs Voice / Text (No Photo)
+            // Segmented 3-way mode toggle: Photo | Barcode | Voice
             Surface(
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.58f),
@@ -746,19 +935,24 @@ private fun CaptureTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ModeSegmentTab(
-                        label = if (hasImportedPhoto && !isVoiceText) "Photo" else "Camera",
-                        selected = !isVoiceText,
+                        label = if (hasImportedPhoto && isPhotoMode) "Photo" else "Camera",
+                        selected = isPhotoMode,
                         onClick = onSelectPhotoMode,
                     )
                     ModeSegmentTab(
-                        label = "Voice / Text",
+                        label = "Barcode",
+                        selected = isBarcodeMode,
+                        onClick = onSelectBarcodeMode,
+                    )
+                    ModeSegmentTab(
+                        label = "Voice",
                         selected = isVoiceText,
                         onClick = onSelectVoiceTextMode,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.size(48.dp))
+            Spacer(modifier = Modifier.size(40.dp))
         }
 
         Surface(
@@ -795,7 +989,7 @@ private fun ModeSegmentTab(
             color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
         )
     }
 }

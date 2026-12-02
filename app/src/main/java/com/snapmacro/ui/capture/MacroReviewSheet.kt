@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,10 +31,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.snapmacro.data.remote.BarcodeServingBasis
 import com.snapmacro.domain.model.MealSlot
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -48,6 +51,7 @@ fun MacroReviewSheet(
         carbsText: String?,
         fatText: String?,
     ) -> Unit,
+    onUpdateBarcodeServing: (basis: BarcodeServingBasis?, servingsText: String?) -> Unit = { _, _ -> },
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -108,6 +112,93 @@ fun MacroReviewSheet(
                             null
                         },
                     )
+                }
+            }
+
+            review.barcodeContext?.let { barcodeCtx ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCode2,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "Serving Size & Quantity",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+
+                        if (barcodeCtx.product.hasServingOption && barcodeCtx.product.hasPer100gOption) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(
+                                    BarcodeServingBasis.PER_SERVING,
+                                    BarcodeServingBasis.PER_100G,
+                                ).forEach { basis ->
+                                    val selected = barcodeCtx.basis == basis
+                                    FilterChip(
+                                        selected = selected,
+                                        enabled = !review.isSubmitting,
+                                        onClick = { onUpdateBarcodeServing(basis, null) },
+                                        label = { Text(barcodeCtx.product.basisLabel(basis)) },
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Unit: ${barcodeCtx.product.basisLabel(barcodeCtx.basis)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = barcodeCtx.servingsText,
+                                onValueChange = { onUpdateBarcodeServing(null, it) },
+                                label = { Text("Servings") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                enabled = !review.isSubmitting,
+                                modifier = Modifier.width(104.dp),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                listOf("0.5", "1", "1.5", "2").forEach { preset ->
+                                    val isPreset = barcodeCtx.servingsText.trim() == preset
+                                    FilterChip(
+                                        selected = isPreset,
+                                        enabled = !review.isSubmitting,
+                                        onClick = { onUpdateBarcodeServing(null, preset) },
+                                        label = { Text("${preset}×") },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -199,7 +290,7 @@ fun MacroReviewSheet(
                     enabled = !review.isSubmitting,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Retake")
+                    Text(if (review.barcodeContext != null) "Rescan" else "Retake")
                 }
                 Button(
                     onClick = onSubmit,

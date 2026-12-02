@@ -1,5 +1,6 @@
 package com.snapmacro.data.remote
 
+import com.snapmacro.domain.model.MealSlot
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlin.math.roundToInt
 
 class MfpSessionExpiredException(
     val statusCode: Int = 401,
@@ -38,6 +40,41 @@ data class MfpMealInput(
 data class MfpLogResult(
     val foodId: String,
     val diaryEntryId: String?,
+)
+
+data class MfpDiaryEntry(
+    val entryId: String,
+    val foodId: String?,
+    val description: String,
+    val mealSlot: String,
+    val calories: Int,
+    val proteinG: Double,
+    val carbsG: Double,
+    val fatG: Double,
+    val servingDescription: String,
+    val dateIso: String,
+    val needsNutritionLookup: Boolean = false,
+    val nutritionMultiplier: Double = 1.0,
+)
+
+data class MfpDiaryDay(
+    val dateIso: String,
+    val entries: List<MfpDiaryEntry>,
+    val isAuthoritativeFoodList: Boolean,
+)
+
+internal data class ParsedMfpDiary(
+    val foodEntries: List<MfpDiaryEntry>,
+    val mealSummaries: List<MfpDiaryEntry>,
+    val nextPageHref: String? = null,
+)
+
+internal data class ParsedMfpNutrition(
+    val calories: Int,
+    val proteinG: Double,
+    val carbsG: Double,
+    val fatG: Double,
+    val hasAnyValue: Boolean,
 )
 
 @Serializable
@@ -315,5 +352,234 @@ object MfpProtocol {
             throw IllegalArgumentException("Invalid meal '$raw'. Expected one of: ${VALID_MEALS.joinToString(", ")}")
         }
         return resolved
+    }
+
+    fun normalizeMealSlotLenient(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return MealSlot.SNACKS.apiName
+        return MealSlot.fromApiName(trimmed).apiName
+    }
+
+    internal fun parseNutritionObject(
+        obj: JsonObject?,
+        multiplier: Double = 1.0,
+    ): ParsedMfpNutrition {
+        if (obj == null) {
+            return ParsedMfpNutrition(0, 0.0, 0.0, 0.0, hasAnyValue = false)
+        }
+        val safeMultiplier = if (multiplier.isFinite() && multiplier > 0.0) multiplier else 1.0
+        val energyKcal = parseEnergyKcal(obj["energy"]) ?: parseNumericElement(obj["calories"])
+        val protein = parseNumericElement(obj["protein"])
+        val carbs = parseNumericElement(obj["carbohydrates"]) ?: parseNumericElement(obj["carbs"])
+        val fat = parseNumericElement(obj["fat"])
+
+        val hasAny = energyKcal != null || protein != null || carbs != null || fat != null
+        return ParsedMfpNutrition(
+            calories = ((energyKcal ?: 0.0) * safeMultiplier).roundToInt().coerceAtLeast(0),
+            proteinG = ((protein ?: 0.0) * safeMultiplier).coerceAtLeast(0.0),
+            carbsG = ((carbs ?: 0.0) * safeMultiplier).coerceAtLeast(0.0),
+            fatG = ((fat ?: 0.0) * safeMultiplier).coerceAtLeast(0.0),
+            hasAnyValue = hasAny,
+        )
+    }
+
+    internal fun parseDiaryResponse(
+        rawBody: String,
+        dateIso: String,
+        json: Json,
+    ): ParsedMfpDiary {
+        val root = runCatching { json.parseToJsonElement(rawBody) as? JsonObject }.getOrNull()
+            ?: return ParsedMfpDiary(emptyList(), emptyList(), null)
+
+        val nextHref = ((root["_links"] as? JsonObject)?.get("next") as? JsonObject)
+            ?.get("href")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+
+        val items = (root["items"] as? JsonArray) ?: JsonArray(emptyList())
+        val foodEntries = mutableListOf<MfpDiaryEntry>()
+        val mealSummaries = mutableListOf<MfpDiaryEntry>()
+
+        items.forEachIndexed { index, element ->
+            val obj = element as? JsonObject ?: return@forEachIndexed
+            val itemDate = obj["date"]?.jsonPrimitive?.content?.trim().orEmpty()
+            if (itemDate.isNotEmpty() && itemDate != dateIso) return@forEachIndexed
+
+            val type = obj["type"]?.jsonPrimitive?.content?.trim()?.lowercase().orEmpty()
+            when (type) {
+                "food_entry", "food", "quick_add", "quick_add_entry" -> {
+                    parseFoodEntryItem(obj, dateIso, index, type)?.let { foodEntries.add(it) }
+                }
+                "diary_meal" -> {
+                    parseDiaryMealSummaryItem(obj, dateIso, index)?.let { mealSummaries.add(it) }
+                }
+            }
+        }
+
+        return ParsedMfpDiary(
+            foodEntries = foodEntries,
+            mealSummaries = mealSummaries,
+            nextPageHref = nextHref,
+        )
+    }
+
+    internal fun parseFoodNutritionMap(rawBody: String, json: Json): Map<String, ParsedMfpNutrition> {
+        val root = runCatching { json.parseToJsonElement(rawBody) as? JsonObject }.getOrNull()
+            ?: return emptyMap()
+        val items = (root["items"] as? JsonArray) ?: return emptyMap()
+        val map = mutableMapOf<String, ParsedMfpNutrition>()
+        for (el in items) {
+            val obj = el as? JsonObject ?: continue
+            val id = obj["id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: continue
+            val nutritionObj = obj["nutritional_contents"] as? JsonObject ?: continue
+            val parsed = parseNutritionObject(nutritionObj, multiplier = 1.0)
+            if (parsed.hasAnyValue) {
+                map[id] = parsed
+            }
+        }
+        return map
+    }
+
+    private fun parseFoodEntryItem(
+        obj: JsonObject,
+        dateIso: String,
+        index: Int,
+        type: String,
+    ): MfpDiaryEntry? {
+        val foodObj = (obj["food"] as? JsonObject) ?: (obj["food_item"] as? JsonObject)
+        val foodId = foodObj?.get("id")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+        val rawMealName = obj["meal_name"]?.jsonPrimitive?.content
+            ?: obj["diary_meal"]?.jsonPrimitive?.content
+        val mealSlot = normalizeMealSlotLenient(rawMealName)
+
+        val baseDesc = foodObj?.get("description")?.jsonPrimitive?.content?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: obj["description"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+            ?: if (type.contains("quick_add")) "Quick Added Calories" else mealSlot
+
+        val brand = (foodObj?.get("brand_name") ?: foodObj?.get("brand"))
+            ?.jsonPrimitive?.content?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("Generic", ignoreCase = true) }
+
+        val fullName = if (brand != null && !baseDesc.contains(brand, ignoreCase = true)) {
+            "$baseDesc ($brand)"
+        } else {
+            baseDesc
+        }
+
+        val servings = (obj["servings"] ?: obj["number_of_servings"])
+            ?.jsonPrimitive?.doubleOrNull
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?: 1.0
+
+        val servingSizeObj = obj["serving_size"] as? JsonObject
+        val servingUnit = servingSizeObj?.get("unit")?.jsonPrimitive?.content?.trim().orEmpty()
+        val servingValue = (servingSizeObj?.get("value") ?: servingSizeObj?.get("amount"))
+            ?.jsonPrimitive?.doubleOrNull
+        val servingMultiplier = servingSizeObj?.get("nutrition_multiplier")
+            ?.jsonPrimitive?.doubleOrNull
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?: 1.0
+        val totalMultiplier = servings * servingMultiplier
+
+        val topNutrition = parseNutritionObject(obj["nutritional_contents"] as? JsonObject, multiplier = 1.0)
+        val foodNutrition = parseNutritionObject(
+            foodObj?.get("nutritional_contents") as? JsonObject,
+            multiplier = totalMultiplier,
+        )
+        val topLevelCaloriesOnly = parseNumericElement(obj["calories"])
+
+        val resolvedNutrition = when {
+            topNutrition.hasAnyValue -> topNutrition
+            foodNutrition.hasAnyValue -> foodNutrition
+            topLevelCaloriesOnly != null -> ParsedMfpNutrition(
+                calories = topLevelCaloriesOnly.roundToInt().coerceAtLeast(0),
+                proteinG = 0.0,
+                carbsG = 0.0,
+                fatG = 0.0,
+                hasAnyValue = true,
+            )
+            else -> ParsedMfpNutrition(0, 0.0, 0.0, 0.0, hasAnyValue = false)
+        }
+
+        val entryId = obj["id"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+            ?: "mfp-food-$dateIso-$mealSlot-$index-${fullName.hashCode()}"
+
+        val servingNote = buildServingDescription(servings, servingValue, servingUnit)
+
+        return MfpDiaryEntry(
+            entryId = entryId,
+            foodId = foodId,
+            description = fullName,
+            mealSlot = mealSlot,
+            calories = resolvedNutrition.calories,
+            proteinG = resolvedNutrition.proteinG,
+            carbsG = resolvedNutrition.carbsG,
+            fatG = resolvedNutrition.fatG,
+            servingDescription = servingNote,
+            dateIso = dateIso,
+            needsNutritionLookup = !resolvedNutrition.hasAnyValue && foodId != null,
+            nutritionMultiplier = totalMultiplier,
+        )
+    }
+
+    private fun parseDiaryMealSummaryItem(
+        obj: JsonObject,
+        dateIso: String,
+        index: Int,
+    ): MfpDiaryEntry? {
+        val rawMealName = obj["diary_meal"]?.jsonPrimitive?.content
+            ?: obj["meal_name"]?.jsonPrimitive?.content
+            ?: return null
+        val mealSlot = normalizeMealSlotLenient(rawMealName)
+        val nutrition = parseNutritionObject(obj["nutritional_contents"] as? JsonObject, multiplier = 1.0)
+        if (!nutrition.hasAnyValue || (nutrition.calories == 0 && nutrition.proteinG == 0.0 && nutrition.carbsG == 0.0 && nutrition.fatG == 0.0)) {
+            return null
+        }
+        val entryId = obj["id"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotBlank() }
+            ?: "mfp-meal-$dateIso-$mealSlot-$index"
+        return MfpDiaryEntry(
+            entryId = entryId,
+            foodId = null,
+            description = "$mealSlot (MyFitnessPal)",
+            mealSlot = mealSlot,
+            calories = nutrition.calories,
+            proteinG = nutrition.proteinG,
+            carbsG = nutrition.carbsG,
+            fatG = nutrition.fatG,
+            servingDescription = "Synced from MyFitnessPal",
+            dateIso = dateIso,
+        )
+    }
+
+    private fun buildServingDescription(
+        servings: Double,
+        servingValue: Double?,
+        servingUnit: String,
+    ): String {
+        if (servingUnit.isBlank()) return "Synced from MyFitnessPal"
+        val qty = if (servingValue != null && servingValue > 0.0) servings * servingValue else servings
+        val qtyText = if (qty % 1.0 == 0.0) qty.toInt().toString() else String.format(java.util.Locale.US, "%.1f", qty)
+        return "$qtyText $servingUnit • MyFitnessPal"
+    }
+
+    private fun parseEnergyKcal(element: JsonElement?): Double? {
+        if (element == null) return null
+        return when (element) {
+            is JsonPrimitive -> element.doubleOrNull
+            is JsonObject -> {
+                val raw = element["value"]?.jsonPrimitive?.doubleOrNull ?: return null
+                val unit = element["unit"]?.jsonPrimitive?.content?.lowercase().orEmpty()
+                if (unit.contains("kj") || unit.contains("kilojoule")) raw / 4.184 else raw
+            }
+            else -> null
+        }
+    }
+
+    private fun parseNumericElement(element: JsonElement?): Double? {
+        if (element == null) return null
+        return when (element) {
+            is JsonPrimitive -> element.doubleOrNull
+            is JsonObject -> element["value"]?.jsonPrimitive?.doubleOrNull
+            else -> null
+        }
     }
 }

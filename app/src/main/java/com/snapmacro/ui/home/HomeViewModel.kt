@@ -11,6 +11,7 @@ import com.snapmacro.data.remote.AppUpdateManager
 import com.snapmacro.data.remote.AppUpdateState
 import com.snapmacro.data.repository.LogMealOutcome
 import com.snapmacro.data.repository.MealRepository
+import com.snapmacro.data.repository.MfpDiarySyncOutcome
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.BurnSource
 import com.snapmacro.domain.model.CalorieBalanceSummary
@@ -51,6 +52,7 @@ data class HomeUiState(
     val activeProvider: AiProvider = AiProvider.GEMINI,
     val activeModel: String = AiProvider.GEMINI.defaultModel,
     val isRetrying: Boolean = false,
+    val isSyncingMfp: Boolean = false,
     val retryingMealId: Long? = null,
     val bannerMessage: String? = null,
     val promptMfpRelogin: Boolean = false,
@@ -64,6 +66,7 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val _transientState = MutableStateFlow(TransientHomeState())
+    private var lastAutoRefreshAtMs: Long = 0L
 
     val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
 
@@ -85,7 +88,14 @@ class HomeViewModel(
         val hcTotalBurn = if (sameDay) settings.cachedHcBurnedKcal else 0
         val hcActiveBurn = if (sameDay) settings.cachedHcActiveKcal else 0
         val hcNutrition = if (sameDay) settings.cachedHcNutritionKcal else 0
-        val consumed = if (settings.useHealthConnectBurn) max(totals.calories, hcNutrition) else totals.calories
+        val mfpSyncedToday = settings.mfpCookies.isNotBlank() &&
+            !settings.mfpSessionExpired &&
+            settings.mfpLastDiarySyncDateIso == todayIso
+        val consumed = when {
+            mfpSyncedToday -> totals.calories
+            settings.useHealthConnectBurn -> max(totals.calories, hcNutrition)
+            else -> totals.calories
+        }
         val manualBurn = settings.manualDailyBurnKcal.coerceAtLeast(500)
         val (spent, source) = when {
             settings.useHealthConnectBurn && hcTotalBurn > 0 -> hcTotalBurn to BurnSource.HEALTH_CONNECT
@@ -111,6 +121,7 @@ class HomeViewModel(
             activeProvider = settings.aiProvider,
             activeModel = settings.activeModel,
             isRetrying = transient.isRetrying,
+            isSyncingMfp = transient.isSyncingMfp,
             retryingMealId = transient.retryingMealId,
             bannerMessage = transient.bannerMessage,
             promptMfpRelogin = transient.promptMfpRelogin,
@@ -196,9 +207,54 @@ class HomeViewModel(
     }
 
     fun refreshCalorieBalance() {
+        refreshTodayData(force = false)
+    }
+
+    fun refreshTodayData(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastAutoRefreshAtMs < AUTO_REFRESH_THROTTLE_MS) {
+            return
+        }
+        if (_transientState.value.isSyncingMfp) return
+        lastAutoRefreshAtMs = now
+
         viewModelScope.launch {
+            _transientState.update { it.copy(isSyncingMfp = true) }
+            val mfpOutcome = mealRepository.syncTodayFromMfp(refreshWidgets = false)
             healthConnectRepository.syncTodayFromHealthConnect()
             healthConnectRepository.refreshBalanceWidget()
+            mealRepository.refreshAllWidgets()
+
+            _transientState.update { current ->
+                when (mfpOutcome) {
+                    is MfpDiarySyncOutcome.Synced -> current.copy(
+                        isSyncingMfp = false,
+                        bannerMessage = if (force) {
+                            "Synced ${mfpOutcome.totalRemoteCount} item(s) from MyFitnessPal."
+                        } else {
+                            current.bannerMessage
+                        },
+                        promptMfpRelogin = false,
+                    )
+                    is MfpDiarySyncOutcome.SessionExpired -> current.copy(
+                        isSyncingMfp = false,
+                        bannerMessage = if (force) mfpOutcome.reason else current.bannerMessage,
+                        promptMfpRelogin = if (force) true else current.promptMfpRelogin,
+                    )
+                    is MfpDiarySyncOutcome.Failed -> current.copy(
+                        isSyncingMfp = false,
+                        bannerMessage = if (force) mfpOutcome.reason else current.bannerMessage,
+                    )
+                    MfpDiarySyncOutcome.NotConnected -> current.copy(
+                        isSyncingMfp = false,
+                        bannerMessage = if (force) {
+                            "Connect MyFitnessPal to pull meals logged there."
+                        } else {
+                            current.bannerMessage
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -218,10 +274,15 @@ class HomeViewModel(
 
     private data class TransientHomeState(
         val isRetrying: Boolean = false,
+        val isSyncingMfp: Boolean = false,
         val retryingMealId: Long? = null,
         val bannerMessage: String? = null,
         val promptMfpRelogin: Boolean = false,
     )
+
+    companion object {
+        private const val AUTO_REFRESH_THROTTLE_MS = 8_000L
+    }
 
     class Factory(
         private val mealRepository: MealRepository,

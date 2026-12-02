@@ -25,6 +25,8 @@ data class AppSettingsState(
     val mfpSessionExpired: Boolean = false,
     val mfpLastCheckedAtMs: Long? = null,
     val mfpLastStatusMessage: String? = null,
+    val mfpLastDiarySyncDateIso: String = "",
+    val mfpLastDiarySyncAtMs: Long? = null,
     val manualDailyBurnKcal: Int = DEFAULT_MANUAL_DAILY_BURN_KCAL,
     val useHealthConnectBurn: Boolean = true,
     val cachedHcDateIso: String = "",
@@ -95,6 +97,7 @@ interface SettingsStore {
     fun saveMfpSession(cookies: String, userAgent: String? = null)
     fun markMfpSessionValid(message: String? = null)
     fun markMfpSessionExpired(reason: String? = null)
+    fun saveMfpDiarySyncSuccess(dateIso: String)
     fun clearMfpSession()
     fun setManualDailyBurnKcal(kcal: Int)
     fun setUseHealthConnectBurn(enabled: Boolean)
@@ -195,12 +198,22 @@ class SecurePreferences(context: Context) : SettingsStore {
         refresh()
     }
 
+    override fun saveMfpDiarySyncSuccess(dateIso: String) {
+        prefs.edit().apply {
+            putString(KEY_MFP_LAST_DIARY_SYNC_DATE, dateIso)
+            putLong(KEY_MFP_LAST_DIARY_SYNC_AT, System.currentTimeMillis())
+        }.apply()
+        refresh()
+    }
+
     override fun clearMfpSession() {
         prefs.edit().apply {
             remove(KEY_MFP_COOKIES)
             remove(KEY_MFP_COOKIES_SAVED_AT)
             remove(KEY_MFP_LAST_CHECKED_AT)
             remove(KEY_MFP_LAST_STATUS_MSG)
+            remove(KEY_MFP_LAST_DIARY_SYNC_DATE)
+            remove(KEY_MFP_LAST_DIARY_SYNC_AT)
             putBoolean(KEY_MFP_SESSION_EXPIRED, false)
         }.apply()
         refresh()
@@ -293,6 +306,12 @@ class SecurePreferences(context: Context) : SettingsStore {
             mfpSessionExpired = prefs.getBoolean(KEY_MFP_SESSION_EXPIRED, false),
             mfpLastCheckedAtMs = checkedAt,
             mfpLastStatusMessage = prefs.getString(KEY_MFP_LAST_STATUS_MSG, null),
+            mfpLastDiarySyncDateIso = prefs.getString(KEY_MFP_LAST_DIARY_SYNC_DATE, "").orEmpty(),
+            mfpLastDiarySyncAtMs = if (prefs.contains(KEY_MFP_LAST_DIARY_SYNC_AT)) {
+                prefs.getLong(KEY_MFP_LAST_DIARY_SYNC_AT, 0L).takeIf { it > 0L }
+            } else {
+                null
+            },
             manualDailyBurnKcal = prefs.getInt(KEY_MANUAL_DAILY_BURN, AppSettingsState.DEFAULT_MANUAL_DAILY_BURN_KCAL),
             useHealthConnectBurn = prefs.getBoolean(KEY_USE_HC_BURN, true),
             cachedHcDateIso = prefs.getString(KEY_HC_DATE_ISO, "").orEmpty(),
@@ -346,6 +365,8 @@ class SecurePreferences(context: Context) : SettingsStore {
         private const val KEY_MFP_SESSION_EXPIRED = "mfp_session_expired"
         private const val KEY_MFP_LAST_CHECKED_AT = "mfp_last_checked_at"
         private const val KEY_MFP_LAST_STATUS_MSG = "mfp_last_status_msg"
+        private const val KEY_MFP_LAST_DIARY_SYNC_DATE = "mfp_last_diary_sync_date"
+        private const val KEY_MFP_LAST_DIARY_SYNC_AT = "mfp_last_diary_sync_at"
         private const val KEY_MANUAL_DAILY_BURN = "manual_daily_burn_kcal"
         private const val KEY_USE_HC_BURN = "use_health_connect_burn"
         private const val KEY_HC_DATE_ISO = "hc_date_iso"

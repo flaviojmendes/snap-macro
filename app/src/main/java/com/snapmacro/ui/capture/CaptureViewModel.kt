@@ -6,6 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.snapmacro.data.local.AppSettingsState
 import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AiNutritionRouter
+import com.snapmacro.data.remote.BarcodeLookupResult
+import com.snapmacro.data.remote.BarcodeProduct
+import com.snapmacro.data.remote.BarcodeServingBasis
+import com.snapmacro.data.remote.OpenFoodFactsService
 import com.snapmacro.data.repository.LogMealOutcome
 import com.snapmacro.data.repository.MealRepository
 import com.snapmacro.domain.model.AiProvider
@@ -16,10 +20,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 
 enum class CaptureInputMode {
     CAMERA,
     IMPORTED_PHOTO,
+    BARCODE,
     VOICE_TEXT,
 }
 
@@ -37,6 +43,12 @@ class ImportedPhoto(
     override fun hashCode(): Int = 31 * id.hashCode() + sourceLabel.hashCode()
 }
 
+data class BarcodeReviewContext(
+    val product: BarcodeProduct,
+    val basis: BarcodeServingBasis,
+    val servingsText: String,
+)
+
 sealed interface CapturePhase {
     data object Ready : CapturePhase
     data class Analyzing(
@@ -45,6 +57,8 @@ sealed interface CapturePhase {
         val hasImage: Boolean = true,
         val hasDescription: Boolean = false,
     ) : CapturePhase
+    data class LookingUpBarcode(val barcode: String) : CapturePhase
+    data class BarcodeNotFound(val barcode: String) : CapturePhase
     data class Review(
         val mealName: String,
         val mealSlot: MealSlot,
@@ -54,6 +68,7 @@ sealed interface CapturePhase {
         val fatText: String,
         val notes: String,
         val transcript: String,
+        val barcodeContext: BarcodeReviewContext? = null,
         val isSubmitting: Boolean = false,
         val validationError: String? = null,
     ) : CapturePhase
@@ -78,6 +93,7 @@ data class CaptureUiState(
 
 class CaptureViewModel(
     private val aiRouter: AiNutritionRouter,
+    private val openFoodFactsService: OpenFoodFactsService,
     private val mealRepository: MealRepository,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
@@ -124,10 +140,23 @@ class CaptureViewModel(
                 CaptureInputMode.IMPORTED_PHOTO -> state.copy(
                     inputMode = if (state.importedPhoto != null) CaptureInputMode.IMPORTED_PHOTO else CaptureInputMode.CAMERA,
                 )
+                CaptureInputMode.BARCODE -> state.copy(
+                    inputMode = CaptureInputMode.BARCODE,
+                )
                 CaptureInputMode.VOICE_TEXT -> state.copy(
                     inputMode = CaptureInputMode.VOICE_TEXT,
                 )
             }
+        }
+    }
+
+    fun switchToCameraFromNotFound() {
+        _uiState.update {
+            it.copy(
+                phase = CapturePhase.Ready,
+                importedPhoto = null,
+                inputMode = CaptureInputMode.CAMERA,
+            )
         }
     }
 
@@ -167,6 +196,101 @@ class CaptureViewModel(
                 isLoadingPhoto = false,
                 phase = CapturePhase.Error(message = message),
             )
+        }
+    }
+
+    fun lookupBarcode(rawBarcode: String) {
+        if (_uiState.value.phase !is CapturePhase.Ready) return
+        val cleaned = rawBarcode.trim().filter { it.isDigit() || it.isLetter() }
+        if (cleaned.length < 4) {
+            _uiState.update {
+                it.copy(phase = CapturePhase.Error(message = "Invalid barcode '$rawBarcode'."))
+            }
+            return
+        }
+
+        val chosenSlot = _uiState.value.selectedMealSlot ?: inferMealSlotByTime()
+        _uiState.update { it.copy(phase = CapturePhase.LookingUpBarcode(cleaned)) }
+
+        viewModelScope.launch {
+            try {
+                when (val result = openFoodFactsService.lookupBarcode(cleaned)) {
+                    is BarcodeLookupResult.Found -> {
+                        val product = result.product
+                        val defaultBasis = product.defaultBasis
+                        val macros = product.calculateMacros(defaultBasis, 1.0)
+                        val notes = buildBarcodeNotes(product, defaultBasis, "1")
+                        _uiState.update {
+                            it.copy(
+                                phase = CapturePhase.Review(
+                                    mealName = product.displayTitle,
+                                    mealSlot = chosenSlot,
+                                    caloriesText = macros.calories.toString(),
+                                    proteinText = formatMacroInput(macros.proteinG),
+                                    carbsText = formatMacroInput(macros.carbsG),
+                                    fatText = formatMacroInput(macros.fatG),
+                                    notes = notes,
+                                    transcript = "Barcode: ${product.barcode}",
+                                    barcodeContext = BarcodeReviewContext(
+                                        product = product,
+                                        basis = defaultBasis,
+                                        servingsText = "1",
+                                    ),
+                                )
+                            )
+                        }
+                    }
+                    is BarcodeLookupResult.NotFound -> {
+                        _uiState.update {
+                            it.copy(phase = CapturePhase.BarcodeNotFound(result.barcode))
+                        }
+                    }
+                }
+            } catch (ex: Exception) {
+                _uiState.update {
+                    it.copy(
+                        phase = CapturePhase.Error(
+                            message = ex.message ?: "Unable to look up barcode $cleaned.",
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateBarcodeServing(
+        basis: BarcodeServingBasis? = null,
+        servingsText: String? = null,
+    ) {
+        _uiState.update { state ->
+            val current = state.phase as? CapturePhase.Review ?: return@update state
+            val ctx = current.barcodeContext ?: return@update state
+            val newBasis = basis ?: ctx.basis
+            val newServingsText = servingsText ?: ctx.servingsText
+            val multiplier = newServingsText.trim().replace(',', '.').toDoubleOrNull()
+
+            val updatedCtx = ctx.copy(basis = newBasis, servingsText = newServingsText)
+            if (multiplier != null && multiplier >= 0.0) {
+                val macros = ctx.product.calculateMacros(newBasis, multiplier)
+                state.copy(
+                    phase = current.copy(
+                        caloriesText = macros.calories.toString(),
+                        proteinText = formatMacroInput(macros.proteinG),
+                        carbsText = formatMacroInput(macros.carbsG),
+                        fatText = formatMacroInput(macros.fatG),
+                        notes = buildBarcodeNotes(ctx.product, newBasis, newServingsText.trim()),
+                        barcodeContext = updatedCtx,
+                        validationError = null,
+                    )
+                )
+            } else {
+                state.copy(
+                    phase = current.copy(
+                        barcodeContext = updatedCtx,
+                        validationError = null,
+                    )
+                )
+            }
         }
     }
 
@@ -360,6 +484,25 @@ class CaptureViewModel(
         }
     }
 
+    private fun inferMealSlotByTime(): MealSlot {
+        val hour = LocalTime.now().hour
+        return when (hour) {
+            in 5..10 -> MealSlot.BREAKFAST
+            in 11..15 -> MealSlot.LUNCH
+            in 18..22 -> MealSlot.DINNER
+            else -> MealSlot.SNACKS
+        }
+    }
+
+    private fun buildBarcodeNotes(
+        product: BarcodeProduct,
+        basis: BarcodeServingBasis,
+        servingsText: String,
+    ): String {
+        val qty = servingsText.ifBlank { "1" }
+        return "${qty}× ${product.basisLabel(basis)} • Barcode ${product.barcode} (Open Food Facts)"
+    }
+
     private fun formatMacroInput(value: Double): String {
         val rounded = (value * 10.0).toInt() / 10.0
         return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
@@ -367,12 +510,13 @@ class CaptureViewModel(
 
     class Factory(
         private val aiRouter: AiNutritionRouter,
+        private val openFoodFactsService: OpenFoodFactsService,
         private val mealRepository: MealRepository,
         private val settingsStore: SettingsStore,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return CaptureViewModel(aiRouter, mealRepository, settingsStore) as T
+            return CaptureViewModel(aiRouter, openFoodFactsService, mealRepository, settingsStore) as T
         }
     }
 }

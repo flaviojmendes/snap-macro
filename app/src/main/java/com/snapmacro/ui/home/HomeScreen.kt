@@ -31,9 +31,11 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,6 +71,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snapmacro.data.local.MealLogEntity
 import com.snapmacro.data.local.SyncStatus
@@ -93,6 +97,7 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToCapture: () -> Unit,
+    onNavigateToBarcodeCapture: () -> Unit,
     onNavigateToVoiceTextCapture: () -> Unit,
     onImportGalleryPhoto: (Uri) -> Unit,
     onNavigateToMfpAuth: () -> Unit,
@@ -118,7 +123,10 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         viewModel.checkForUpdateOnLaunch()
-        viewModel.refreshCalorieBalance()
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshTodayData(force = false)
     }
 
     Scaffold(
@@ -189,6 +197,7 @@ fun HomeScreen(
             item {
                 QuickLogShortcutRow(
                     onCameraClick = onNavigateToCapture,
+                    onBarcodeClick = onNavigateToBarcodeCapture,
                     onGalleryClick = openGallery,
                     onVoiceTextClick = onNavigateToVoiceTextCapture,
                 )
@@ -252,11 +261,51 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(
-                        text = "${state.todayMeals.size} logged",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "${state.todayMeals.size} logged",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(enabled = !state.isSyncingMfp) {
+                                    viewModel.refreshTodayData(force = true)
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (state.isSyncingMfp) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(13.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Sync,
+                                        contentDescription = "Sync MyFitnessPal",
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Text(
+                                    text = if (state.isSyncingMfp) "Syncing" else "Sync MFP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -826,18 +875,26 @@ private fun RetryQueueCard(
 @Composable
 private fun QuickLogShortcutRow(
     onCameraClick: () -> Unit,
+    onBarcodeClick: () -> Unit,
     onGalleryClick: () -> Unit,
     onVoiceTextClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         QuickLogShortcutTile(
             icon = Icons.Rounded.CameraAlt,
             label = "Camera",
             tint = TealPrimary,
             onClick = onCameraClick,
+            modifier = Modifier.weight(1f),
+        )
+        QuickLogShortcutTile(
+            icon = Icons.Rounded.QrCodeScanner,
+            label = "Barcode",
+            tint = Color(0xFF8B5CF6),
+            onClick = onBarcodeClick,
             modifier = Modifier.weight(1f),
         )
         QuickLogShortcutTile(
@@ -849,7 +906,7 @@ private fun QuickLogShortcutRow(
         )
         QuickLogShortcutTile(
             icon = Icons.Rounded.Mic,
-            label = "Voice / Text",
+            label = "Voice",
             tint = EmeraldSecondary,
             onClick = onVoiceTextClick,
             modifier = Modifier.weight(1f),

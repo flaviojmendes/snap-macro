@@ -166,10 +166,14 @@ class HealthConnectRepository(
         val hcNutrition = liveSnapshot?.nutritionCalories
             ?: if (cachedSameDay) settings.cachedHcNutritionKcal else 0
 
-        val effectiveConsumed = if (settings.useHealthConnectBurn) {
-            max(localConsumedKcal, hcNutrition)
-        } else {
-            localConsumedKcal
+        val mfpSyncedToday = settings.mfpCookies.isNotBlank() &&
+            !settings.mfpSessionExpired &&
+            settings.mfpLastDiarySyncDateIso == todayIso
+
+        val effectiveConsumed = when {
+            mfpSyncedToday -> localConsumedKcal
+            settings.useHealthConnectBurn -> max(localConsumedKcal, hcNutrition)
+            else -> localConsumedKcal
         }
 
         val (effectiveSpent, source, updatedAt) = when {

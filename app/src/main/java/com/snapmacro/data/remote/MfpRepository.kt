@@ -81,6 +81,224 @@ class MfpRepository(
     }
 
     /**
+     * Fetches the authenticated user's MyFitnessPal food diary for [dateIso] (`YYYY-MM-DD`).
+     *
+     * Tries `GET /v2/diary?entry_date=...&types=food_entry,diary_meal&fields[]=nutritional_contents`
+     * with automatic fallbacks if the backend rejects `fields[]` or combined `types`, and batch-hydrates
+     * food nutrition from `GET /v2/foods?ids=...` if any food entry omits inline `nutritional_contents`.
+     */
+    suspend fun fetchDiaryForDate(
+        dateIso: String,
+        cookies: String,
+        userAgent: String = AppSettingsState.DEFAULT_USER_AGENT,
+    ): MfpDiaryDay = withContext(Dispatchers.IO) {
+        val cleanCookies = cookies.trim()
+        if (cleanCookies.isBlank()) {
+            throw MfpSessionExpiredException(401, "No MyFitnessPal session cookies saved. Please sign in.")
+        }
+        val effectiveUa = userAgent.ifBlank { AppSettingsState.DEFAULT_USER_AGENT }
+        val auth = fetchAuthToken(cleanCookies, effectiveUa)
+
+        val baseApi = apiBaseUrl.trimEnd('/')
+        val candidateUrls = listOf(
+            "$baseApi/v2/diary?entry_date=$dateIso&types=food_entry,diary_meal&fields[]=nutritional_contents",
+            "$baseApi/v2/diary?entry_date=$dateIso&types=food_entry",
+            "$baseApi/v2/diary?entry_date=$dateIso&types=diary_meal&fields[]=nutritional_contents",
+            "$baseApi/v2/diary?entry_date=$dateIso",
+        )
+
+        var parsed: ParsedMfpDiary? = null
+        var lastError: MfpApiException? = null
+
+        for (url in candidateUrls) {
+            val attempt = executeDiaryGet(
+                url = url,
+                dateIso = dateIso,
+                accessToken = auth.accessToken,
+                userId = auth.userId,
+                cookies = cleanCookies,
+                userAgent = effectiveUa,
+            )
+            when (attempt) {
+                is DiaryGetAttempt.Success -> {
+                    parsed = attempt.parsed
+                    break
+                }
+                is DiaryGetAttempt.FallbackEligibleError -> {
+                    lastError = attempt.error
+                }
+            }
+        }
+
+        val initialParsed = parsed
+            ?: throw (lastError ?: MfpApiException(500, "Failed to fetch MyFitnessPal diary."))
+
+        // Follow pagination if present (up to 4 extra pages)
+        val allFoodEntries = initialParsed.foodEntries.toMutableList()
+        val allMealSummaries = initialParsed.mealSummaries.toMutableList()
+        var nextHref = initialParsed.nextPageHref
+        var extraPages = 0
+        while (!nextHref.isNullOrBlank() && extraPages < 4) {
+            extraPages++
+            val resolvedNext = if (nextHref.startsWith("http", ignoreCase = true)) {
+                nextHref
+            } else {
+                "$baseApi/${nextHref.trimStart('/')}"
+            }
+            val nextAttempt = executeDiaryGet(
+                url = resolvedNext,
+                dateIso = dateIso,
+                accessToken = auth.accessToken,
+                userId = auth.userId,
+                cookies = cleanCookies,
+                userAgent = effectiveUa,
+            )
+            if (nextAttempt is DiaryGetAttempt.Success) {
+                allFoodEntries.addAll(nextAttempt.parsed.foodEntries)
+                allMealSummaries.addAll(nextAttempt.parsed.mealSummaries)
+                nextHref = nextAttempt.parsed.nextPageHref
+            } else {
+                break
+            }
+        }
+
+        // Hydrate any food entries whose nutrition wasn't included inline
+        val hydratedFoodEntries = hydrateMissingFoodNutrition(
+            entries = allFoodEntries,
+            accessToken = auth.accessToken,
+            userId = auth.userId,
+            cookies = cleanCookies,
+            userAgent = effectiveUa,
+        )
+
+        val foodTotalCalories = hydratedFoodEntries.sumOf { it.calories }
+        val summaryTotalCalories = allMealSummaries.sumOf { it.calories }
+
+        when {
+            hydratedFoodEntries.isNotEmpty() && (foodTotalCalories > 0 || summaryTotalCalories == 0) -> {
+                val coveredSlots = hydratedFoodEntries.map { it.mealSlot }.toSet()
+                val extraSlotSummaries = allMealSummaries.filter {
+                    it.calories > 0 && it.mealSlot !in coveredSlots
+                }
+                MfpDiaryDay(
+                    dateIso = dateIso,
+                    entries = hydratedFoodEntries + extraSlotSummaries,
+                    isAuthoritativeFoodList = true,
+                )
+            }
+            allMealSummaries.isNotEmpty() -> {
+                MfpDiaryDay(
+                    dateIso = dateIso,
+                    entries = allMealSummaries,
+                    isAuthoritativeFoodList = false,
+                )
+            }
+            else -> {
+                MfpDiaryDay(
+                    dateIso = dateIso,
+                    entries = emptyList(),
+                    isAuthoritativeFoodList = true,
+                )
+            }
+        }
+    }
+
+    private sealed interface DiaryGetAttempt {
+        data class Success(val parsed: ParsedMfpDiary) : DiaryGetAttempt
+        data class FallbackEligibleError(val error: MfpApiException) : DiaryGetAttempt
+    }
+
+    private fun executeDiaryGet(
+        url: String,
+        dateIso: String,
+        accessToken: String,
+        userId: String,
+        cookies: String,
+        userAgent: String,
+    ): DiaryGetAttempt {
+        val request = baseV2ApiRequestBuilder(
+            url = url,
+            accessToken = accessToken,
+            userId = userId,
+            cookies = cookies,
+            userAgent = userAgent,
+        ).get().build()
+
+        return httpClient.newCall(request).execute().use { response ->
+            val rawBody = response.body?.string().orEmpty()
+            checkSessionStatus(response.code, "fetch diary", rawBody)
+            if (!response.isSuccessful) {
+                val detail = MfpProtocol.extractApiErrorDetail(rawBody, json)
+                val ex = MfpApiException(
+                    response.code,
+                    "Failed to fetch diary: HTTP ${response.code}" +
+                        if (detail.isNotBlank()) " - $detail" else "",
+                )
+                if (response.code == 400 || response.code == 404 || response.code == 422) {
+                    return@use DiaryGetAttempt.FallbackEligibleError(ex)
+                }
+                throw ex
+            }
+            val parsed = MfpProtocol.parseDiaryResponse(rawBody, dateIso, json)
+            DiaryGetAttempt.Success(parsed)
+        }
+    }
+
+    private fun hydrateMissingFoodNutrition(
+        entries: List<MfpDiaryEntry>,
+        accessToken: String,
+        userId: String,
+        cookies: String,
+        userAgent: String,
+    ): List<MfpDiaryEntry> {
+        val missingIds = entries
+            .filter { it.needsNutritionLookup && !it.foodId.isNullOrBlank() }
+            .mapNotNull { it.foodId }
+            .distinct()
+        if (missingIds.isEmpty()) return entries
+
+        val nutritionByFoodId = mutableMapOf<String, ParsedMfpNutrition>()
+        missingIds.chunked(20).forEach { batch ->
+            val idsParam = batch.joinToString(",")
+            val request = baseV2ApiRequestBuilder(
+                url = "${apiBaseUrl.trimEnd('/')}/v2/foods?ids=$idsParam",
+                accessToken = accessToken,
+                userId = userId,
+                cookies = cookies,
+                userAgent = userAgent,
+            ).get().build()
+
+            runCatching {
+                httpClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val rawBody = response.body?.string().orEmpty()
+                        nutritionByFoodId.putAll(MfpProtocol.parseFoodNutritionMap(rawBody, json))
+                    }
+                }
+            }
+        }
+
+        if (nutritionByFoodId.isEmpty()) return entries
+
+        return entries.map { entry ->
+            if (!entry.needsNutritionLookup) return@map entry
+            val base = nutritionByFoodId[entry.foodId] ?: return@map entry
+            val mult = if (entry.nutritionMultiplier.isFinite() && entry.nutritionMultiplier > 0.0) {
+                entry.nutritionMultiplier
+            } else {
+                1.0
+            }
+            entry.copy(
+                calories = kotlin.math.round(base.calories * mult).toInt().coerceAtLeast(0),
+                proteinG = (base.proteinG * mult).coerceAtLeast(0.0),
+                carbsG = (base.carbsG * mult).coerceAtLeast(0.0),
+                fatG = (base.fatG * mult).coerceAtLeast(0.0),
+                needsNutritionLookup = false,
+            )
+        }
+    }
+
+    /**
      * Verifies whether the stored cookies represent a live authenticated MFP session.
      */
     suspend fun testConnection(

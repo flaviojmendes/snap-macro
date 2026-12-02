@@ -11,13 +11,17 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -34,9 +38,11 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.snapmacro.MainActivity
+import com.snapmacro.SnapMacroApp
 import com.snapmacro.data.local.SnapMacroDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -57,8 +63,19 @@ class SnapMacroWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val totals = withContext(Dispatchers.IO) {
             runCatching {
-                val dao = SnapMacroDatabase.getInstance(context).mealLogDao()
-                val meals = dao.getMealsForDateOnce(LocalDate.now().toString())
+                val todayIso = LocalDate.now().toString()
+                val app = context.applicationContext as? SnapMacroApp
+                runCatching {
+                    withTimeoutOrNull(6_000L) {
+                        app?.mealRepository?.syncTodayFromMfp(
+                            dateIso = todayIso,
+                            refreshWidgets = false,
+                        )
+                    }
+                }
+                val dao = app?.database?.mealLogDao()
+                    ?: SnapMacroDatabase.getInstance(context).mealLogDao()
+                val meals = dao.getMealsForDateOnce(todayIso)
                 WidgetDailyTotals(
                     calories = meals.sumOf { it.calories },
                     proteinG = meals.sumOf { it.proteinG }.roundToInt(),
@@ -190,6 +207,24 @@ class SnapMacroWidget : GlanceAppWidget() {
                         fontSize = 11.sp,
                     ),
                 )
+                Spacer(modifier = GlanceModifier.width(8.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .cornerRadius(10.dp)
+                        .background(ColorProvider(Color(0xFF1E293B)))
+                        .clickable(actionRunCallback<RefreshSnapMacroWidgetAction>())
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "↻",
+                        style = TextStyle(
+                            color = ColorProvider(Color.White),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
             }
 
             Spacer(modifier = GlanceModifier.height(6.dp))
@@ -238,6 +273,17 @@ class SnapMacroWidget : GlanceAppWidget() {
     companion object {
         private val COMPACT_SIZE = DpSize(120.dp, 56.dp)
         private val EXPANDED_SIZE = DpSize(160.dp, 120.dp)
+    }
+}
+
+class RefreshSnapMacroWidgetAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
+        SnapMacroWidget().updateAll(context)
+        runCatching { CalorieBalanceWidget().updateAll(context) }
     }
 }
 
