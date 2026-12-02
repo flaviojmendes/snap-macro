@@ -126,8 +126,8 @@ class SnapMacroWidget : GlanceAppWidget() {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(20.dp)
-                .background(ColorProvider(Color(0xFF0F766E)))
+                .cornerRadius(14.dp)
+                .background(ColorProvider(Color(0xFF17191A)))
                 .clickable(actionStartActivity(quickCaptureIntent))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -137,11 +137,11 @@ class SnapMacroWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BiteLog",
+                    text = "BITELOG",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFFCCFBF1)),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = ColorProvider(Color(0xFFC2C9C9)),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
                     ),
                 )
                 Text(
@@ -156,16 +156,16 @@ class SnapMacroWidget : GlanceAppWidget() {
             Spacer(modifier = GlanceModifier.width(8.dp))
             Box(
                 modifier = GlanceModifier
-                    .cornerRadius(14.dp)
-                    .background(ColorProvider(Color(0xFF34D399)))
+                    .cornerRadius(10.dp)
+                    .background(ColorProvider(Color(0xFFE93A3C)))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Snap",
+                    text = "SNAP",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF064E3B)),
-                        fontSize = 13.sp,
+                        color = ColorProvider(Color.White),
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )
@@ -181,8 +181,8 @@ class SnapMacroWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(22.dp)
-                .background(ColorProvider(Color(0xFF0F172A)))
+                .cornerRadius(16.dp)
+                .background(ColorProvider(Color(0xFF17191A)))
                 .clickable(actionStartActivity(quickCaptureIntent))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -192,9 +192,9 @@ class SnapMacroWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BiteLog",
+                    text = "BITELOG",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF34D399)),
+                        color = ColorProvider(Color(0xFFE93A3C)),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -203,15 +203,15 @@ class SnapMacroWidget : GlanceAppWidget() {
                 Text(
                     text = "${totals.mealCount} meals",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF94A3B8)),
+                        color = ColorProvider(Color(0xFFC2C9C9)),
                         fontSize = 11.sp,
                     ),
                 )
                 Spacer(modifier = GlanceModifier.width(8.dp))
                 Box(
                     modifier = GlanceModifier
-                        .cornerRadius(10.dp)
-                        .background(ColorProvider(Color(0xFF1E293B)))
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(Color(0xFF5D4B4E)))
                         .clickable(actionRunCallback<RefreshSnapMacroWidgetAction>())
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center,
@@ -243,7 +243,7 @@ class SnapMacroWidget : GlanceAppWidget() {
             Text(
                 text = "P ${totals.proteinG}g  •  C ${totals.carbsG}g  •  F ${totals.fatG}g",
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFFCBD5E1)),
+                    color = ColorProvider(Color(0xFFD3DADA)),
                     fontSize = 11.sp,
                 ),
             )
@@ -253,16 +253,16 @@ class SnapMacroWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .cornerRadius(12.dp)
-                    .background(ColorProvider(Color(0xFF0F766E)))
+                    .cornerRadius(10.dp)
+                    .background(ColorProvider(Color(0xFFE93A3C)))
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Quick Snap Meal",
+                    text = "QUICK SNAP MEAL",
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )

@@ -107,15 +107,12 @@ fun AppUpdateBannerCard(
         else -> null
     } ?: return
 
-    Card(
+    BrutalCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-        ),
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        shadowOffset = 3.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(

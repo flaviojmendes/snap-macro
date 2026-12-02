@@ -9,6 +9,8 @@ import com.snapmacro.data.local.SettingsStore
 import com.snapmacro.data.remote.AppUpdateInfo
 import com.snapmacro.data.remote.AppUpdateManager
 import com.snapmacro.data.remote.AppUpdateState
+import com.snapmacro.data.repository.DeleteMealOutcome
+import com.snapmacro.data.repository.EditMealOutcome
 import com.snapmacro.data.repository.LogMealOutcome
 import com.snapmacro.data.repository.MealRepository
 import com.snapmacro.data.repository.MfpDiarySyncOutcome
@@ -38,6 +40,19 @@ data class DailyMacroTotals(
     val fatG: Double = 0.0,
 )
 
+data class MealEditDraft(
+    val mealId: Long,
+    val isSyncedToMfp: Boolean,
+    val mealName: String,
+    val mealSlot: MealSlot,
+    val caloriesText: String,
+    val proteinText: String,
+    val carbsText: String,
+    val fatText: String,
+    val isSaving: Boolean = false,
+    val validationError: String? = null,
+)
+
 data class HomeUiState(
     val todayMeals: List<MealLogEntity> = emptyList(),
     val pendingMeals: List<MealLogEntity> = emptyList(),
@@ -54,6 +69,9 @@ data class HomeUiState(
     val isRetrying: Boolean = false,
     val isSyncingMfp: Boolean = false,
     val retryingMealId: Long? = null,
+    val deletingMealId: Long? = null,
+    val pendingDeleteMeal: MealLogEntity? = null,
+    val editDraft: MealEditDraft? = null,
     val bannerMessage: String? = null,
     val promptMfpRelogin: Boolean = false,
 )
@@ -123,6 +141,9 @@ class HomeViewModel(
             isRetrying = transient.isRetrying,
             isSyncingMfp = transient.isSyncingMfp,
             retryingMealId = transient.retryingMealId,
+            deletingMealId = transient.deletingMealId,
+            pendingDeleteMeal = transient.pendingDeleteMeal,
+            editDraft = transient.editDraft,
             bannerMessage = transient.bannerMessage,
             promptMfpRelogin = transient.promptMfpRelogin,
         )
@@ -131,6 +152,180 @@ class HomeViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
     )
+
+    fun requestDeleteMeal(meal: MealLogEntity) {
+        _transientState.update { it.copy(pendingDeleteMeal = meal) }
+    }
+
+    fun cancelDeleteMeal() {
+        _transientState.update { it.copy(pendingDeleteMeal = null) }
+    }
+
+    fun confirmDeleteMeal() {
+        val meal = _transientState.value.pendingDeleteMeal ?: return
+        _transientState.update {
+            it.copy(
+                pendingDeleteMeal = null,
+                editDraft = if (it.editDraft?.mealId == meal.id) null else it.editDraft,
+                deletingMealId = meal.id,
+                bannerMessage = null,
+            )
+        }
+        viewModelScope.launch {
+            when (val outcome = mealRepository.deleteMeal(meal.id)) {
+                is DeleteMealOutcome.Deleted -> {
+                    val msg = if (outcome.removedFromMfp) {
+                        "Deleted '${meal.mealName}' from BiteLog & MyFitnessPal."
+                    } else {
+                        "Deleted '${meal.mealName}'."
+                    }
+                    _transientState.update {
+                        it.copy(
+                            deletingMealId = null,
+                            bannerMessage = msg,
+                            promptMfpRelogin = false,
+                        )
+                    }
+                }
+                is DeleteMealOutcome.SessionExpired -> {
+                    _transientState.update {
+                        it.copy(
+                            deletingMealId = null,
+                            bannerMessage = outcome.reason,
+                            promptMfpRelogin = true,
+                        )
+                    }
+                }
+                is DeleteMealOutcome.Failed -> {
+                    _transientState.update {
+                        it.copy(
+                            deletingMealId = null,
+                            bannerMessage = outcome.reason,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun startEditMeal(meal: MealLogEntity) {
+        _transientState.update {
+            it.copy(
+                editDraft = MealEditDraft(
+                    mealId = meal.id,
+                    isSyncedToMfp = meal.status == com.snapmacro.data.local.SyncStatus.SYNCED,
+                    mealName = meal.mealName,
+                    mealSlot = meal.resolvedSlot,
+                    caloriesText = meal.calories.toString(),
+                    proteinText = formatMacro(meal.proteinG),
+                    carbsText = formatMacro(meal.carbsG),
+                    fatText = formatMacro(meal.fatG),
+                )
+            )
+        }
+    }
+
+    fun updateEditDraft(
+        mealName: String? = null,
+        mealSlot: MealSlot? = null,
+        caloriesText: String? = null,
+        proteinText: String? = null,
+        carbsText: String? = null,
+        fatText: String? = null,
+    ) {
+        _transientState.update { state ->
+            val current = state.editDraft ?: return@update state
+            state.copy(
+                editDraft = current.copy(
+                    mealName = mealName ?: current.mealName,
+                    mealSlot = mealSlot ?: current.mealSlot,
+                    caloriesText = caloriesText ?: current.caloriesText,
+                    proteinText = proteinText ?: current.proteinText,
+                    carbsText = carbsText ?: current.carbsText,
+                    fatText = fatText ?: current.fatText,
+                    validationError = null,
+                )
+            )
+        }
+    }
+
+    fun dismissEditMeal() {
+        _transientState.update {
+            if (it.editDraft?.isSaving == true) it else it.copy(editDraft = null)
+        }
+    }
+
+    fun saveEditMeal() {
+        val draft = _transientState.value.editDraft ?: return
+        val name = draft.mealName.trim()
+        val calories = draft.caloriesText.trim().toIntOrNull()
+        val protein = draft.proteinText.trim().replace(',', '.').toDoubleOrNull()
+        val carbs = draft.carbsText.trim().replace(',', '.').toDoubleOrNull()
+        val fat = draft.fatText.trim().replace(',', '.').toDoubleOrNull()
+
+        if (name.isBlank() || calories == null || protein == null || carbs == null || fat == null ||
+            calories < 0 || protein < 0.0 || carbs < 0.0 || fat < 0.0
+        ) {
+            _transientState.update {
+                it.copy(
+                    editDraft = draft.copy(
+                        validationError = "Enter a meal name and valid non-negative numeric macros."
+                    )
+                )
+            }
+            return
+        }
+
+        _transientState.update {
+            it.copy(editDraft = draft.copy(isSaving = true, validationError = null))
+        }
+
+        viewModelScope.launch {
+            when (
+                val outcome = mealRepository.editMeal(
+                    mealId = draft.mealId,
+                    mealName = name,
+                    mealSlot = draft.mealSlot,
+                    calories = calories,
+                    proteinG = protein,
+                    carbsG = carbs,
+                    fatG = fat,
+                )
+            ) {
+                is EditMealOutcome.Saved -> {
+                    val msg = if (outcome.syncedToMfp) {
+                        "Updated '$name' in BiteLog & MyFitnessPal."
+                    } else {
+                        "Updated '$name'."
+                    }
+                    _transientState.update {
+                        it.copy(
+                            editDraft = null,
+                            bannerMessage = msg,
+                            promptMfpRelogin = false,
+                        )
+                    }
+                }
+                is EditMealOutcome.SessionExpired -> {
+                    _transientState.update {
+                        it.copy(
+                            editDraft = null,
+                            bannerMessage = outcome.reason,
+                            promptMfpRelogin = true,
+                        )
+                    }
+                }
+                is EditMealOutcome.SavedLocalSyncFailed -> {
+                    _transientState.update {
+                        it.copy(
+                            editDraft = null,
+                            bannerMessage = outcome.reason,
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun retryMeal(mealId: Long) {
         viewModelScope.launch {
@@ -191,12 +386,6 @@ class HomeViewModel(
     fun updateMealSlot(mealId: Long, mealSlot: MealSlot) {
         viewModelScope.launch {
             mealRepository.updateMealSlot(mealId, mealSlot)
-        }
-    }
-
-    fun deleteMeal(mealId: Long) {
-        viewModelScope.launch {
-            mealRepository.deleteMeal(mealId)
         }
     }
 
@@ -272,10 +461,18 @@ class HomeViewModel(
         _transientState.update { it.copy(bannerMessage = null, promptMfpRelogin = false) }
     }
 
+    private fun formatMacro(value: Double): String {
+        val rounded = (value * 10.0).toInt() / 10.0
+        return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
+    }
+
     private data class TransientHomeState(
         val isRetrying: Boolean = false,
         val isSyncingMfp: Boolean = false,
         val retryingMealId: Long? = null,
+        val deletingMealId: Long? = null,
+        val pendingDeleteMeal: MealLogEntity? = null,
+        val editDraft: MealEditDraft? = null,
         val bannerMessage: String? = null,
         val promptMfpRelogin: Boolean = false,
     )

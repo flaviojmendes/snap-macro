@@ -116,8 +116,8 @@ class CalorieBalanceWidget : GlanceAppWidget() {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(20.dp)
-                .background(ColorProvider(Color(0xFF0F172A)))
+                .cornerRadius(14.dp)
+                .background(ColorProvider(Color(0xFF17191A)))
                 .clickable(actionStartActivity(openAppIntent))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -127,25 +127,25 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BiteLog • ${summary.burnSource.label}",
+                    text = "BITELOG • ${summary.burnSource.label.uppercase()}",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF94A3B8)),
+                        color = ColorProvider(Color(0xFFC2C9C9)),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Bold,
                     ),
                 )
                 Text(
                     text = summary.formattedKgDelta(),
                     style = TextStyle(
                         color = ColorProvider(accent),
-                        fontSize = 20.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                 )
                 Text(
                     text = "${summary.caloriesSpent} out • ${summary.caloriesConsumed} in",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFFCBD5E1)),
+                        color = ColorProvider(Color(0xFFD3DADA)),
                         fontSize = 11.sp,
                     ),
                 )
@@ -153,8 +153,8 @@ class CalorieBalanceWidget : GlanceAppWidget() {
             Spacer(modifier = GlanceModifier.width(8.dp))
             Box(
                 modifier = GlanceModifier
-                    .cornerRadius(12.dp)
-                    .background(ColorProvider(Color(0xFF1E293B)))
+                    .cornerRadius(10.dp)
+                    .background(ColorProvider(Color(0xFFE93A3C)))
                     .clickable(actionRunCallback<RefreshCalorieBalanceAction>())
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -162,7 +162,7 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 Text(
                     text = "↻",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF34D399)),
+                        color = ColorProvider(Color.White),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     ),
@@ -180,8 +180,8 @@ class CalorieBalanceWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(22.dp)
-                .background(ColorProvider(Color(0xFF0F172A)))
+                .cornerRadius(16.dp)
+                .background(ColorProvider(Color(0xFF17191A)))
                 .clickable(actionStartActivity(openAppIntent))
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -191,26 +191,26 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "BiteLog Balance",
+                    text = "BITELOG BALANCE",
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF34D399)),
+                        color = ColorProvider(Color(0xFFE93A3C)),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Text(
-                    text = summary.burnSource.label,
+                    text = summary.burnSource.label.uppercase(),
                     style = TextStyle(
-                        color = ColorProvider(Color(0xFF94A3B8)),
+                        color = ColorProvider(Color(0xFFC2C9C9)),
                         fontSize = 10.sp,
                     ),
                 )
                 Spacer(modifier = GlanceModifier.width(8.dp))
                 Box(
                     modifier = GlanceModifier
-                        .cornerRadius(10.dp)
-                        .background(ColorProvider(Color(0xFF1E293B)))
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(Color(0xFF5D4B4E)))
                         .clickable(actionRunCallback<RefreshCalorieBalanceAction>())
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center,
@@ -247,13 +247,13 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                         style = TextStyle(
                             color = ColorProvider(Color.White),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Bold,
                         ),
                     )
                     Text(
                         text = summary.weeklyPaceLabel(),
                         style = TextStyle(
-                            color = ColorProvider(Color(0xFF94A3B8)),
+                            color = ColorProvider(Color(0xFFC2C9C9)),
                             fontSize = 10.sp,
                         ),
                     )
@@ -267,21 +267,21 @@ class CalorieBalanceWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BalanceStatPill(
-                    label = "Spent",
+                    label = "SPENT",
                     value = "${summary.caloriesSpent}",
-                    accent = Color(0xFFFB923C),
+                    accent = Color(0xFFD3DADA),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 BalanceStatPill(
-                    label = "Eaten",
+                    label = "EATEN",
                     value = "${summary.caloriesConsumed}",
-                    accent = Color(0xFF38BDF8),
+                    accent = Color(0xFFE93A3C),
                     modifier = GlanceModifier.defaultWeight(),
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 BalanceStatPill(
-                    label = "Net",
+                    label = "NET",
                     value = summary.formattedNetKcal().removeSuffix(" kcal"),
                     accent = accent,
                     modifier = GlanceModifier.defaultWeight(),
@@ -299,16 +299,17 @@ class CalorieBalanceWidget : GlanceAppWidget() {
     ) {
         Column(
             modifier = modifier
-                .cornerRadius(12.dp)
-                .background(ColorProvider(Color(0xFF1E293B)))
+                .cornerRadius(8.dp)
+                .background(ColorProvider(Color(0xFF26292B)))
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = label,
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF94A3B8)),
-                    fontSize = 10.sp,
+                    color = ColorProvider(Color(0xFFC2C9C9)),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
                 ),
             )
             Text(
@@ -323,8 +324,8 @@ class CalorieBalanceWidget : GlanceAppWidget() {
     }
 
     private fun deltaAccentColor(summary: CalorieBalanceSummary): Color = when {
-        summary.isDeficit -> Color(0xFF34D399)
-        summary.isSurplus -> Color(0xFFFBBF24)
+        summary.isDeficit -> Color(0xFFD3DADA)
+        summary.isSurplus -> Color(0xFFE93A3C)
         else -> Color.White
     }
 

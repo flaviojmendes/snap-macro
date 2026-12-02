@@ -527,4 +527,38 @@ class MfpRepositoryTest {
 
         repository.fetchDiaryForDate("2026-12-02", validCookies, customUserAgent)
     }
+
+    @Test
+    fun `deleteDiaryEntry calls DELETE v2 diary endpoint and treats 204 and 404 as success`() = runTest {
+        for (status in listOf(204, 404)) {
+            webServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"access_token":"bearer-del","user_id":"user-del"}"""),
+            )
+            apiServer.enqueue(MockResponse().setResponseCode(status))
+
+            repository.deleteDiaryEntry("entry-abc-123", validCookies, customUserAgent)
+
+            val req = apiServer.takeRequest()
+            assertEquals("DELETE", req.method)
+            assertEquals("/v2/diary/entry-abc-123", req.path)
+            assertEquals("Bearer bearer-del", req.getHeader("Authorization"))
+            assertEquals("user-del", req.getHeader("mfp-user-id"))
+        }
+    }
+
+    @Test(expected = MfpSessionExpiredException::class)
+    fun `deleteDiaryEntry throws MfpSessionExpiredException on 401`() = runTest {
+        webServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"access_token":"bearer-del","user_id":"user-del"}"""),
+        )
+        apiServer.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"expired"}"""))
+
+        repository.deleteDiaryEntry("entry-abc-123", validCookies, customUserAgent)
+    }
 }

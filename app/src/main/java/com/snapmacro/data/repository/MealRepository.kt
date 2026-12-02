@@ -37,6 +37,18 @@ sealed interface MfpDiarySyncOutcome {
     data class Failed(val reason: String) : MfpDiarySyncOutcome
 }
 
+sealed interface DeleteMealOutcome {
+    data class Deleted(val removedFromMfp: Boolean) : DeleteMealOutcome
+    data class SessionExpired(val reason: String) : DeleteMealOutcome
+    data class Failed(val reason: String) : DeleteMealOutcome
+}
+
+sealed interface EditMealOutcome {
+    data class Saved(val syncedToMfp: Boolean) : EditMealOutcome
+    data class SessionExpired(val reason: String) : EditMealOutcome
+    data class SavedLocalSyncFailed(val reason: String) : EditMealOutcome
+}
+
 data class RetryAllSummary(
     val syncedCount: Int,
     val remainingCount: Int,
@@ -145,9 +157,139 @@ class MealRepository(
         refreshWidgetSafely()
     }
 
-    suspend fun deleteMeal(mealId: Long) {
+    suspend fun deleteMeal(mealId: Long): DeleteMealOutcome = mfpDiarySyncMutex.withLock {
+        val existing = mealLogDao.getById(mealId)
+            ?: return@withLock DeleteMealOutcome.Deleted(removedFromMfp = false)
+
+        val settings = settingsStore.currentSettings()
+        val entryId = existing.mfpDiaryEntryId?.trim().orEmpty()
+        val hasRemoteEntry = existing.status == SyncStatus.SYNCED &&
+            entryId.isNotBlank() &&
+            !entryId.startsWith("mfp-meal-") &&
+            !entryId.startsWith("mfp-food-") &&
+            settings.mfpCookies.isNotBlank()
+
+        if (hasRemoteEntry) {
+            try {
+                mfpRepository.deleteDiaryEntry(
+                    entryId = entryId,
+                    cookies = settings.mfpCookies,
+                    userAgent = settings.mfpUserAgent,
+                )
+                settingsStore.markMfpSessionValid("Deleted '${existing.mealName}' from MyFitnessPal")
+            } catch (ex: MfpSessionExpiredException) {
+                settingsStore.markMfpSessionExpired(ex.message)
+                return@withLock DeleteMealOutcome.SessionExpired(
+                    ex.message ?: "MyFitnessPal session expired. Sign in to delete synced meals."
+                )
+            } catch (ex: Exception) {
+                return@withLock DeleteMealOutcome.Failed(
+                    ex.message ?: "Could not delete meal from MyFitnessPal."
+                )
+            }
+        }
+
         mealLogDao.deleteById(mealId)
         refreshWidgetSafely()
+        DeleteMealOutcome.Deleted(removedFromMfp = hasRemoteEntry)
+    }
+
+    suspend fun editMeal(
+        mealId: Long,
+        mealName: String,
+        mealSlot: MealSlot,
+        calories: Int,
+        proteinG: Double,
+        carbsG: Double,
+        fatG: Double,
+    ): EditMealOutcome = mfpDiarySyncMutex.withLock {
+        val existing = mealLogDao.getById(mealId)
+            ?: return@withLock EditMealOutcome.SavedLocalSyncFailed("Meal not found.")
+
+        val updatedBase = existing.copy(
+            mealName = mealName.trim().ifBlank { existing.mealName },
+            mealSlot = mealSlot.apiName,
+            calories = calories.coerceAtLeast(0),
+            proteinG = proteinG.coerceAtLeast(0.0),
+            carbsG = carbsG.coerceAtLeast(0.0),
+            fatG = fatG.coerceAtLeast(0.0),
+            errorMessage = null,
+        )
+
+        val settings = settingsStore.currentSettings()
+        val shouldSyncMfp = existing.status == SyncStatus.SYNCED && settings.mfpCookies.isNotBlank()
+
+        if (!shouldSyncMfp) {
+            mealLogDao.update(updatedBase)
+            refreshWidgetSafely()
+            return@withLock EditMealOutcome.Saved(syncedToMfp = false)
+        }
+
+        var deletedRemote = false
+        return@withLock try {
+            val oldEntryId = existing.mfpDiaryEntryId?.trim().orEmpty()
+            if (oldEntryId.isNotBlank() &&
+                !oldEntryId.startsWith("mfp-meal-") &&
+                !oldEntryId.startsWith("mfp-food-")
+            ) {
+                mfpRepository.deleteDiaryEntry(
+                    entryId = oldEntryId,
+                    cookies = settings.mfpCookies,
+                    userAgent = settings.mfpUserAgent,
+                )
+                deletedRemote = true
+            }
+
+            val newResult = mfpRepository.logMeal(
+                meal = MfpMealInput(
+                    mealName = updatedBase.mealName,
+                    mealSlot = updatedBase.mealSlot,
+                    dateIso = updatedBase.dateIso,
+                    calories = updatedBase.calories,
+                    proteinG = updatedBase.proteinG,
+                    carbsG = updatedBase.carbsG,
+                    fatG = updatedBase.fatG,
+                    servings = 1.0,
+                ),
+                cookies = settings.mfpCookies,
+                userAgent = settings.mfpUserAgent,
+            )
+
+            mealLogDao.update(
+                updatedBase.copy(
+                    status = SyncStatus.SYNCED,
+                    mfpFoodId = newResult.foodId,
+                    mfpDiaryEntryId = newResult.diaryEntryId,
+                    errorMessage = null,
+                )
+            )
+            settingsStore.markMfpSessionValid("Updated '${updatedBase.mealName}' in MyFitnessPal")
+            refreshWidgetSafely()
+            EditMealOutcome.Saved(syncedToMfp = true)
+        } catch (ex: MfpSessionExpiredException) {
+            settingsStore.markMfpSessionExpired(ex.message)
+            mealLogDao.update(
+                updatedBase.copy(
+                    status = SyncStatus.QUEUED,
+                    mfpDiaryEntryId = if (deletedRemote) null else existing.mfpDiaryEntryId,
+                    errorMessage = ex.message ?: "Session expired while saving edit.",
+                )
+            )
+            refreshWidgetSafely()
+            EditMealOutcome.SessionExpired(ex.message ?: "MyFitnessPal session expired.")
+        } catch (ex: Exception) {
+            mealLogDao.update(
+                updatedBase.copy(
+                    status = SyncStatus.FAILED,
+                    mfpDiaryEntryId = if (deletedRemote) null else existing.mfpDiaryEntryId,
+                    errorMessage = ex.message ?: "Updated locally; failed to sync edit to MyFitnessPal.",
+                )
+            )
+            refreshWidgetSafely()
+            EditMealOutcome.SavedLocalSyncFailed(
+                ex.message ?: "Saved locally, but MyFitnessPal update failed — tap Retry to sync."
+            )
+        }
     }
 
     suspend fun testMfpConnection(): Result<Unit> {

@@ -275,7 +275,7 @@ fun CaptureScreen(
     }
 
     val bgColor = if (uiState.inputMode == CaptureInputMode.VOICE_TEXT) {
-        Color(0xFF0B1120)
+        Color(0xFF17191A)
     } else {
         Color.Black
     }
@@ -437,7 +437,7 @@ fun CaptureScreen(
                         enabled = hasCameraPermission && uiState.phase is CapturePhase.Ready,
                         shape = CircleShape,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = if (torchEnabled) Color(0xFF34D399) else Color.White,
+                            contentColor = if (torchEnabled) Color(0xFFE93A3C) else Color.White,
                         ),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -556,7 +556,7 @@ fun CaptureScreen(
                             enabled = imported != null && uiState.phase is CapturePhase.Ready,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF10B981),
+                                containerColor = Color(0xFFE93A3C),
                                 contentColor = Color.White,
                             ),
                             modifier = Modifier
@@ -1036,8 +1036,8 @@ private fun ImportedPhotoActionBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color(0xFF10B981).copy(alpha = 0.24f),
-            modifier = Modifier.border(1.dp, Color(0xFF34D399).copy(alpha = 0.5f), CircleShape),
+            color = Color(0xFFE93A3C).copy(alpha = 0.24f),
+            modifier = Modifier.border(1.5.dp, Color(0xFFE93A3C), CircleShape),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1047,7 +1047,7 @@ private fun ImportedPhotoActionBar(
                 Icon(
                     imageVector = Icons.Rounded.PhotoLibrary,
                     contentDescription = null,
-                    tint = Color(0xFF34D399),
+                    tint = Color(0xFFE93A3C),
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
@@ -1159,7 +1159,7 @@ private fun VoiceTextCaptureBody(
                 Text(
                     text = if (voiceState.isListening) "Listening..." else "Meal description",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (voiceState.isListening) Color(0xFF34D399) else Color.White.copy(alpha = 0.85f),
+                    color = if (voiceState.isListening) Color(0xFFE93A3C) else Color.White.copy(alpha = 0.85f),
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1233,15 +1233,15 @@ private fun VoiceTextCaptureBody(
                         color = Color.White.copy(alpha = 0.45f),
                     )
                 },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
                     focusedContainerColor = Color.White.copy(alpha = 0.08f),
                     unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
-                    focusedBorderColor = Color(0xFF10B981),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                    cursorColor = Color(0xFF34D399),
+                    focusedBorderColor = Color(0xFFE93A3C),
+                    unfocusedBorderColor = Color(0xFFD3DADA).copy(alpha = 0.35f),
+                    cursorColor = Color(0xFFE93A3C),
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1291,7 +1291,7 @@ private fun VoiceTextCaptureBody(
                 enabled = fieldValue.isNotBlank() && enabled,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF10B981),
+                    containerColor = Color(0xFFE93A3C),
                     contentColor = Color.White,
                     disabledContainerColor = Color.White.copy(alpha = 0.16f),
                     disabledContentColor = Color.White.copy(alpha = 0.45f),
@@ -1471,7 +1471,7 @@ private fun LiveTranscriptOverlay(
                         else -> placeholderHint
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isListening) Color(0xFF34D399) else Color.White.copy(alpha = 0.78f),
+                    color = if (isListening) Color(0xFFE93A3C) else Color.White.copy(alpha = 0.78f),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1532,10 +1532,10 @@ private fun LiveTranscriptOverlay(
             if (showTextOnlySubmit) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF10B981).copy(alpha = 0.22f),
+                    color = Color(0xFFE93A3C).copy(alpha = 0.24f),
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(1.dp, Color(0xFF34D399).copy(alpha = 0.55f), CircleShape)
+                        .border(1.5.dp, Color(0xFFE93A3C), CircleShape)
                         .clickable(onClick = onAnalyzeTextOnly),
                 ) {
                     Row(
@@ -1546,7 +1546,7 @@ private fun LiveTranscriptOverlay(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = Color(0xFF34D399),
+                            tint = Color(0xFFE93A3C),
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
@@ -1595,7 +1595,7 @@ private fun MicControlButton(
             .scale(pulseScale)
             .clip(CircleShape)
             .background(
-                if (isListening) Color(0xFF10B981) else Color.White.copy(alpha = 0.2f)
+                if (isListening) Color(0xFFE93A3C) else Color.White.copy(alpha = 0.2f)
             )
             .pointerInput(isListening, enabled) {
                 awaitEachGesture {
@@ -1653,7 +1653,7 @@ private fun CaptureShutterButton(
         Icon(
             imageVector = Icons.Rounded.CameraAlt,
             contentDescription = "Snap meal photo",
-            tint = Color(0xFF0F172A),
+            tint = Color(0xFF17191A),
             modifier = Modifier.size(30.dp),
         )
     }

@@ -9,6 +9,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 class MfpRepository(
     private val httpClient: OkHttpClient,
@@ -78,6 +80,52 @@ class MfpRepository(
             foodId = foodId,
             diaryEntryId = diaryEntryId,
         )
+    }
+
+    /**
+     * Deletes a diary entry from MyFitnessPal (`DELETE /v2/diary/{entryId}`).
+     * HTTP 200, 202, 204, and 404 (already deleted) are treated as success.
+     */
+    suspend fun deleteDiaryEntry(
+        entryId: String,
+        cookies: String,
+        userAgent: String = AppSettingsState.DEFAULT_USER_AGENT,
+    ) = withContext(Dispatchers.IO) {
+        val cleanId = entryId.trim()
+        if (cleanId.isBlank() || cleanId.startsWith("mfp-meal-") || cleanId.startsWith("mfp-food-")) {
+            return@withContext
+        }
+        val cleanCookies = cookies.trim()
+        if (cleanCookies.isBlank()) {
+            throw MfpSessionExpiredException(401, "No MyFitnessPal session cookies saved. Please sign in.")
+        }
+        val effectiveUa = userAgent.ifBlank { AppSettingsState.DEFAULT_USER_AGENT }
+        val auth = fetchAuthToken(cleanCookies, effectiveUa)
+        val encodedId = URLEncoder.encode(cleanId, StandardCharsets.UTF_8.name())
+
+        val request = baseV2ApiRequestBuilder(
+            url = "${apiBaseUrl.trimEnd('/')}/v2/diary/$encodedId",
+            accessToken = auth.accessToken,
+            userId = auth.userId,
+            cookies = cleanCookies,
+            userAgent = effectiveUa,
+        )
+            .delete()
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            val rawBody = response.body?.string().orEmpty()
+            checkSessionStatus(response.code, "delete diary entry", rawBody)
+            if (response.code in setOf(200, 202, 204, 404)) {
+                return@use
+            }
+            val detail = MfpProtocol.extractApiErrorDetail(rawBody, json)
+            throw MfpApiException(
+                response.code,
+                "Failed to delete diary entry from MyFitnessPal: HTTP ${response.code}" +
+                    if (detail.isNotBlank()) " - $detail" else "",
+            )
+        }
     }
 
     /**

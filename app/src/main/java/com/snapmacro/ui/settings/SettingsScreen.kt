@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +79,7 @@ import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpConnectionState
 import com.snapmacro.ui.components.AppUpdateBannerCard
+import com.snapmacro.ui.components.BrutalCard
 import com.snapmacro.ui.components.OnDeviceNanoStatusPanel
 import com.snapmacro.ui.theme.EmeraldSecondary
 import com.snapmacro.ui.theme.TealPrimary
@@ -127,10 +130,14 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.Bold) },
+                title = { Text("SETTINGS", fontWeight = FontWeight.Black) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -151,10 +158,9 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // AI Provider & Credentials Section
-            Card(
+            BrutalCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -432,10 +438,9 @@ fun SettingsScreen(
             }
 
             // Capture & Voice Preferences
-            Card(
+            BrutalCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -490,10 +495,9 @@ fun SettingsScreen(
             }
 
             // MyFitnessPal Account Section
-            Card(
+            BrutalCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -587,10 +591,9 @@ fun SettingsScreen(
             }
 
             // Calorie Balance & Health Connect Section
-            Card(
+            BrutalCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -714,10 +717,9 @@ fun SettingsScreen(
             }
 
             // Onboarding, Updates & Share Section
-            Card(
+            BrutalCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),

@@ -190,12 +190,12 @@ fun BarcodeScannerView(
                     .height(156.dp)
                     .border(
                         width = 3.dp,
-                        color = Color(0xFF34D399),
-                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFE93A3C),
+                        shape = RoundedCornerShape(14.dp),
                     )
                     .background(
-                        color = Color.Black.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFF17191A).copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(14.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -203,8 +203,8 @@ fun BarcodeScannerView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
-                        .height(2.dp)
-                        .background(Color(0xFF34D399).copy(alpha = 0.75f)),
+                        .height(2.5.dp)
+                        .background(Color(0xFFE93A3C).copy(alpha = 0.9f)),
                 )
             }
 

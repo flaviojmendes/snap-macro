@@ -38,6 +38,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.snapmacro.data.remote.BarcodeServingBasis
 import com.snapmacro.domain.model.MealSlot
+import com.snapmacro.ui.components.BrutalActionButton
+import com.snapmacro.ui.components.brutalBorderColor
+import com.snapmacro.ui.theme.BrutalInk
+import com.snapmacro.ui.theme.BrutalRed
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.graphics.Color
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -282,31 +289,39 @@ fun MacroReviewSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 16.dp),
+                    .padding(top = 4.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedButton(
+                BrutalActionButton(
                     onClick = onDismiss,
                     enabled = !review.isSubmitting,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (review.barcodeContext != null) "Rescan" else "Retake")
+                    Text(
+                        text = if (review.barcodeContext != null) "RESCAN" else "RETAKE",
+                        fontWeight = FontWeight.Black,
+                    )
                 }
-                Button(
+                BrutalActionButton(
                     onClick = onSubmit,
                     enabled = !review.isSubmitting,
-                    modifier = Modifier.weight(2f),
+                    containerColor = BrutalRed,
+                    contentColor = Color.White,
+                    shadowColor = BrutalInk,
+                    modifier = Modifier.weight(1.9f),
                 ) {
                     if (review.isSubmitting) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = Color.White,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Logging...")
+                        Text("LOGGING...", fontWeight = FontWeight.Black)
                     } else {
-                        Text("Log to MyFitnessPal", fontWeight = FontWeight.SemiBold)
+                        Text("LOG TO MYFITNESSPAL", fontWeight = FontWeight.Black)
                     }
                 }
             }

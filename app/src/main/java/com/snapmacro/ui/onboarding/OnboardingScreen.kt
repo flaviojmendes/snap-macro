@@ -80,7 +80,12 @@ import com.snapmacro.data.remote.OnDeviceAvailability
 import com.snapmacro.data.remote.OnDeviceDownloadState
 import com.snapmacro.domain.model.AiProvider
 import com.snapmacro.domain.model.MfpConnectionState
+import com.snapmacro.ui.components.BiteLogWordmark
+import com.snapmacro.ui.components.BrutalCard
 import com.snapmacro.ui.components.OnDeviceNanoStatusPanel
+import com.snapmacro.ui.theme.BrutalCanvas
+import com.snapmacro.ui.theme.BrutalInk
+import com.snapmacro.ui.theme.BrutalRed
 import com.snapmacro.ui.theme.EmeraldSecondary
 import com.snapmacro.ui.theme.TealPrimary
 
@@ -353,42 +358,39 @@ fun OnboardingScreen(
 
 @Composable
 private fun WelcomeStep() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(TealPrimary, Color(0xFF065F46), Color(0xFF0F172A)),
-                )
-            )
-            .padding(24.dp),
+    BrutalCard(
+        containerColor = BrutalInk,
+        borderColor = BrutalInk,
+        shadowColor = BrutalRed,
+        cornerRadius = 16.dp,
+        shadowOffset = 5.dp,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.16f),
-                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = BrutalRed,
+                border = BorderStroke(2.dp, BrutalCanvas),
+                modifier = Modifier.size(52.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.CameraAlt,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
             Text(
-                text = "Welcome to BiteLog",
+                text = "WELCOME TO BITELOG",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Black,
                 color = Color.White,
             )
             Text(
-                text = "Snap a meal photo, speak what's on your plate, and log calories & macros straight to MyFitnessPal in seconds.",
+                text = "Snap a meal photo, scan a barcode, or speak what's on your plate — synced two-way with MyFitnessPal in seconds.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.9f),
+                color = BrutalCanvas,
             )
         }
     }
